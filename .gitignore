@@ -1,0 +1,5 @@
+__pycache__/
+*.pyc
+.venv/
+# Cài đặt sinh ra trên server (00_setup.sh copy config vào đây)
+NeMo-RL/examples/configs/recipes/llm/ailab_mopd/

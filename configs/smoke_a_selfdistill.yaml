@@ -1,0 +1,21 @@
+# =============================================================================
+# Smoke A — tự distill, kiểm luồng cơ bản (4 node H100)
+# =============================================================================
+# Student = teacher = Lightning (thư mục HF local, tải một lần).
+# Bố trí: 2 node train (Megatron EP=8) + 1 node vLLM (TP=4, 2 engine) + 1 node teacher.
+# Hai domain (math, mcqa) cùng trỏ một checkpoint → gộp còn 1 nhóm teacher.
+#
+# Lần chạy đầu NeMo-RL convert HF → Megatron đúng một lần, lưu cache ở
+# $NRL_MEGATRON_CHECKPOINT_DIR/model_<realpath>. Mọi lần chạy sau dùng lại cache.
+#
+# Kỳ vọng: teacher_student_logprob_gap_mean ≈ 0, train/loss ≈ 0,
+# token_mult_prob_error ≈ 1. Kiểm bằng scripts/check_smoke.py --stage smoke_a.
+# =============================================================================
+defaults: ./mopd_lightning_base.yaml
+
+cluster:
+  num_nodes: 4
+
+logger:
+  wandb:
+    name: ailab-mopd-smoke-a

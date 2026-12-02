@@ -1,0 +1,666 @@
+arXiv:2608.24696v4 [cs.LG] 29 Sep 2026                                                                                                               September 30, 2026
+                                        On-policy Distillation with Verifiable Reward
+                                        Wenze Lin 1,2  , Jiale Zhao 1,3,, Xitai Jiang 1,2,, Songde Rao4, Yining Li 1,2, Shenzhi Wang1,
+                                        Bingxiang He5, and Gao Huang1,
+                                        1 LeapLab, Tsinghua University 2 Qiuzhen College, Tsinghua University 3 Beihang University 4 SMS,
+                                        Peking University 5 NLPLab, Tsinghua University
+                                         Equal Contribution  Project Lead Corresponding Author
+                                             Reinforcement Learning with Verifiable Rewards (RLVR) and on-policy distillation (OPD)
+                                             have become two widely adopted paradigms for post-training large language models. However,
+                                             RLVR suffers from sparse task-level feedback, while OPD provides dense token-level guidance
+                                             but ignores trajectory correctness, limiting its performance to that of the teacher. Combining
+                                             them is a promising direction: OPD supplies dense supervisory signals, while RLVR provides
+                                             task-level correctness. Nevertheless, existing integrations often rely on weighted combination
+                                             or heuristic switching, introducing extra hyperparameters and trade-offs. We propose On-
+                                             policy Distillation with Verifiable Reward (OPDVR), a simple yet effective method
+                                             that seamlessly combines OPD and RLVR without adding any hyperparameters. We first
+                                             reformulate the implicit reward of sampled-token OPD based on trajectory correctness, then
+                                             apply a ReLU gating mechanism to ensure that correct trajectories receive non-negative rewards
+                                             and incorrect ones receive non-positive rewards--thereby aligning the distillation signal with task
+                                             success while preserving the teacher's distributional guidance. Furthermore, our modification
+                                             transforms sampled-token OPD into a proper RLVR method, making it readily combinable
+                                             with any policy gradient algorithm, such as GRPO. Experiments on six reasoning benchmarks
+                                             show that OPDVR consistently outperforms standard OPD. Our code is available at https:
+                                             //github.com/LeapLabTHU/OPDVR.
+                                        1. Introduction
+                                        Reinforcement Learning with Verifiable Rewards (RLVR) has become a prevalent and effective post-
+                                        training paradigm for reasoning tasks (Guo et al., 2025; Shao et al., 2024; Jaech et al., 2024; Trinh et al.,
+                                        2024; Yang et al., 2024). RLVR delivers explicit reward signals based on task outcomes, such as correct
+                                        mathematical final answers or compilable code, which directly align model optimization with core task
+                                        objectives. However, these rewards are typically sparse, providing little supervision for intermediate
+                                        steps and making credit assignment challenging. Recently, On-policy Distillation (OPD) has emerged as
+                                        a promising post-training paradigm (Xu et al., 2026a; Xiao et al., 2026; Yang et al., 2025a; Zeng et al.,
+                                        2026). Unlike RLVR, which relies on sparse outcome-level rewards, OPD leverages a teacher model to
+                                        provide dense token-level guidance. However, OPD's objective is purely distributional--it drives the
+                                        student to mimic the teacher's output distribution without considering whether the generated response
+                                        is correct or incorrect, limiting the student's performance to that of the teacher.
+                                        The complementary limitations of RLVR and OPD make combining them a natural and promising
+                                        direction, where OPD provides fine-grained dense guidance and RLVR offers reliable task-level correctness
+                                        supervision. Existing approaches typically treat OPD and RLVR as two separate methods, either
+                                             Correspond to: linwz25@mails.tsinghua.edu.cn, gaohuang@tsinghua.edu.cn.
+                                              On-policy Distillation with Verifiable Reward
+combining them explicitly or selectively applying one based on heuristic criteria. Despite their empirical
+effectiveness, such designs often introduce extra hyperparameters and heuristic trade-offs (Cai et al.,
+2026; Yang et al., 2026a; Li et al., 2026a; Wang et al., 2026).
+In this work, we propose On-policy Distillation with Verifiable Reward (OPDVR). We apply
+an extremely simple ReLU gating mechanism to sampled-token OPD, seamlessly combining OPD
+and RLVR without introducing any hyperparameters. We first revisit sampled-token OPD from an
+RLVR perspective and provide a mathematical reformulation of sample-token OPD's reward. From the
+RLVR view, if we separate by trajectory correctness, sampled-token OPD can be viewed as applying
+token-level supervision by weighting binary task correctness rewards with teacher-student distribution
+discrepancies. Specifically, for sampled tokens that constitute correct reasoning trajectories, the model
+is assigned a token-level reward +1 weighted by log(T /); for tokens leading to incorrect trajectories,
+the model receives a reward -1 weighted by log(/T ). However, we identify a critical limitation of
+this inherent reward design: both log(T /) and log(/T ) are unbounded and can be either positive
+or negative. However, a key empirical principle shared by mainstream RLVR algorithms (Schulman
+et al., 2017; Guo et al., 2025; Shao et al., 2024) is that all tokens leading to a correct final outcome
+should receive non-negative advantages, while tokens leading to an incorrect outcome should receive
+non-positive advantages. This principle ensures that every token in a correct trajectory is treated as a
+valid prediction and reinforced accordingly, while every token in an incorrect trajectory is treated as
+an erroneous prediction and suppressed accordingly. Sampled-token OPD violates this principle: on
+correct trajectories, a negative value of log(T /) penalizes valid token behaviors, while on incorrect
+trajectories, a negative value of log(/T ) encourages erroneous token predictions.
+Motivated by this gap, we use a ReLU gating mechanism to standardize the reward signs according to
+trajectory correctness: it enforces non-negative log(T /) values for all verified correct trajectories and
+ensures non-negative log(/T ) values for all incorrect trajectories. This minimal correction directly
+converts conventional sampled-token OPD into a valid RLVR method while preserving the guidance from
+the teacher model. Specifically, for correct trajectories, larger log(T /) values--indicating accurate
+student predictions where the teacher is more confident than the student--yield stronger rewards. For
+incorrect trajectories, larger log(/T ) values--corresponding to wrong student predictions where the
+student is more confident than the teacher--incur heavier penalties. This learning paradigm aligns
+well with human learning intuition, which reinforces reliable correct behaviors and suppresses
+overconfident erroneous predictions. Furthermore, by reformulating sampled-token OPD into an
+RLVR formulation, our OPDVR supports seamless integration with existing prominent RL algorithms,
+such as GRPO, DAPO and PPO. To instantiate this, we combine OPDVR with GRPO to obtain a
+new variant, which we call Group Relative Policy Distillation (GRPD). Overall, our method
+endows the model with dual supervisory signals: the rigorous task-level verifiable correctness from RLVR
+and the dense token-level distributional guidance from teacher distillation, leading to more robust and
+effective post-training optimization for reasoning tasks. Our experiments show that both OPDVR and
+GRPD consistently outperform OPD across all benchmarks.
+2. Related Work
+Reinforcement Learning with Verifiable Rewards (RLVR) Reinforcement Learning with
+Verifiable Rewards (RLVR) has emerged as a highly effective paradigm for post-training large language
+models (Schulman et al., 2017; Jaech et al., 2024; Trinh et al., 2024; Yang et al., 2024; Guo et al., 2025;
+Shao et al., 2024). RLVR leverages rule-based verifiers to provide objective, deterministic signals such
+as answer correctness or code compilation. Various extensions have been proposed to improve RLVR,
+such as controlling length (Liu et al., 2025; Sui et al., 2025; Xiang et al., 2025; Hammoud et al., 2025;
+Hou et al., 2025; Huang et al., 2026) and stabilizing entropy (Petrenko et al., 2026; Yang et al., 2025b;
+Jiang et al., 2025; Su et al., 2025). However, a fundamental limitation persists: the reward is sparse,
+leading to a severe credit assignment problem.
+On-policy Distillation On-policy Distillation (OPD) has recently emerged as an efficient post-training
+paradigm that provides dense, token-level supervisory signals by distilling a teacher model's output
+                                                                  2
+                                                  On-policy Distillation with Verifiable Reward
+                                          OPD
+ROPD(ot) = log  T (ot | q, o<t)      log  T (ot | q, o<t)   (+1), trajectory correct    38          30          66
+                (ot | q, o<t)    =  log   (ot | q, o<t)     (-1), trajectory incorrect
+                                          (ot | q, o<t)                                                                               28
+                                          T (ot | q, o<t)                                36
+                                          + ReLU gate                                                                                                                              64
+                                                                                                                                      26
+                                 OPDVR (Ours)                                            34
+                  max                                                                                                                 24
+ROPDVR(ot) =  max                T (ot | q, o<t)                                                                                                                                   62
+                                 (ot | q, o<t)
+                       0, log                      (+1),  trajectory correct            32          22
+                       0, log                              trajectory incorrect
+                                 (ot | q, o<t)     (-1),                                30  OPD OPDVR(Ours) 20 OPD OPDVR(Ours) 60                                                     OPD OPDVR(Ours)
+                                 T (ot | q, o<t)
+                                                                                             AIME24      AIME25                                                                        AMC
+Figure 1: Left: Overview of OPDVR. The ReLU gating mechanism ensures correct trajectories receive
+non-negative rewards and incorrect ones receive non-positive rewards, while preserving the teacher's
+distributional guidance. Right: Results on AIME24, AIME25, and AMC under the same-architecture
+setting (Qwen3-4B  Qwen3-4B-RL), reported as avg@16 accuracy.
+distribution into the student (Xu et al., 2026a; Xiao et al., 2026; Yang et al., 2025a; Zeng et al., 2026).
+Unlike RLVR's sparse outcome-based rewards, OPD offers fine-grained guidance at every generation
+step. A growing line of work has explored various aspects of OPD, including its failure modes (Fu et al.,
+2026; Li et al., 2026b), how to determine which tokens are worth training (Xing et al., 2026; Jin et al.,
+2026), and its training stability issues in practice (Oh et al., 2026). However, OPD's objective is purely
+distributional: it drives the student to mimic the teacher's output distribution without considering
+whether the generated response is correct or incorrect. This observation naturally raises the question
+of whether OPD can be combined with RLVR, where trajectory correctness provides the ultimate
+optimization signal. Combining the dense supervision of OPD with the task-level verifiability of RLVR
+thus represents a promising and increasingly relevant direction.
+Combining OPD with RLVR Given the complementary strengths of OPD (dense token-level
+guidance) and RLVR (task-level correctness), several recent works have attempted to combine them.
+These include directly weighting the two objectives (Hubotter et al., 2026), applying OPD and RLVR
+separately depending on the sign of the advantage (Wang et al., 2026; Cai et al., 2026), aligning
+outcome rewards with process-level distillation signals (Hou et al., 2026), and leveraging teacher-student
+probability ratios for to weight the advantage in GRPO (Yang et al., 2026a). Despite their empirical
+gains, these approaches often treat OPD and RLVR as distinct objectives or losses that must be
+either explicitly combined or selectively applied based on heuristic criteria, often introducing additional
+hyperparameters for balancing the two terms, or relies on heuristic trade-offs. Instead, our method
+implicitly transforms sampled-token OPD into a proper RLVR method using a simple gated mechanism,
+while preserving the teacher's distributional guidance--achieving the benefits of both paradigms without
+explicit multi-objective balancing.
+Identifying the Misalignment between Teacher and Verifier Several recent works have identified
+the inconsistency between teacher distillation signals and verifier feedback. Uni-OPD (Hou et al., 2026)
+discards prompts whose teacher sequence-level reward gap between positive and negative trajectories is
+smaller than a safety margin. RG-OPD (Akhondzadeh et al., 2026) directly discards entire trajectories
+where the teacher signal disagrees with the verifier. However, they both operate at the trajectory level,
+discarding potentially valuable tokens in inconsistent trajectories. SG-OPD (Xu et al., 2026b) moves to
+the token level by extrapolating the distillation signal on agreeing tokens and interpolating on conflicting
+ones. Yet, it only applies a scalar coefficient to scale the conflicting signals, without actually eliminating
+their undesirable effects. In contrast, we show that a simple ReLU gate on the sampled token suffices to
+remove conflicting signals, directly transforming sampled-token OPD into a proper RLVR method that
+reinforces reliable correct predictions and suppresses overconfident errors, without introducing any extra
+hyperparameters or heuristics.
+                                                                  3
+                          On-policy Distillation with Verifiable Reward
+3. Preliminaries
+3.1. Reinforcement Learning with Verifiable Rewards (RLVR)
+Reinforcement Learning with Verifiable Rewards (RLVR) optimizes a policy using reward signals that can
+be automatically verified against ground truth. In mathematical reasoning tasks, the reward indicates
+whether the final answer is correct. A common choice for REINFORCE is R = +1 for a correct trajectory
+and R = -1 for an incorrect one, while many other RLVR methods (including GRPO) use R = +1 for
+correct and R = 0 for incorrect.
+Consider a policy  that generates a response o = {o1, . . . , o|o|} given a prompt q. The RLVR objective
+is to maximize the expected reward:
+                                                     J () = Eo(|q) [R] ,
+where R is the trajectory-level reward.
+To optimize this objective via gradient ascent, we compute the gradient:
+                                                 J () = Eo(|q) [R] .
+Using the REINFORCE (log-derivative) trick, we rewrite this as:
+                               J () = Eo(|q) [R   log (o | q)] ,
+where log (o | q) =  |o|  log   (ot  |  q, o<t).
+                     t=1
+We sample a single response o  ( | q) to obtain a Monte Carlo estimate:
+                                                          |o|
+                               J ()  R   log (ot | q, o<t).
+                                                         t=1
+This gradient can be implemented by minimizing the following loss over the sequence:
+                                                                                           |o|
+                                          LRLVR() = -R  log (ot | q, o<t).
+                                                                                          t=1
+When R = +1, minimizing this loss increases the probability of the entire response (reward). When
+R = -1, it decreases the probability (penalty). This formulation embodies the core RL principle: correct
+actions are rewarded, incorrect ones are penalized.
+The REINFORCE formulation above suffers from high variance, as it relies on a single trajectory-level
+reward. A more stable alternative is Group Relative Policy Optimization (GRPO) (Guo et al., 2025;
+Shao et al., 2024). Specifically, for a group of G responses {o1, . . . , oG} sampled from the policy, GRPO
+normalizes each response's reward against the group mean and standard deviation:
+                                        A^i,t  =  Ri  - mean({Rj}Gj=1)  .
+                                                       std({Rj }Gj=1 )
+Note that GRPO typically uses R  {0, 1} (1 for correct, 0 for incorrect) rather than {-1, +1}, since
+the group-relative normalization naturally centers the advantages around zero.
+This group-relative advantage reduces variance and serves as a stable, computationally efficient alternative
+to direct binary rewards. For simplicity, we present the on-policy version of GRPO without clipping or
+KL penalty; the loss is:
+                     LGRPO()         =  -1      G      1    |oi|  A^i,t log (oi,t  |  q, oi,<t).
+                                          G    i=1    |oi|  t=1
+                                                            4
+                              On-policy Distillation with Verifiable Reward
+3.2. On-policy Distillation
+On-policy Distillation (OPD) optimizes a student policy  toward a teacher policy T by minimizing
+their reverse KL divergence:                                                                        
+                                            |o|
+             min              Eo(|q)  DKL(( | q, o<t)  T ( | q, o<t)) .
+                                                  t=1
+The full-vocabulary OPD computes this exact KL at every token position:                               
+                                                  |o|
+             LfOuPllD()         =  Eo (|q)                 (v      |  q,  o<t)  log   (v   |  q, o<t)   .
+                                                                                      T (v  |  q, o<t)
+                                                       vV
+                                                 t=1
+This loss is directly minimized. In practice, the log-ratio log(/T ) is treated as a constant reward with
+stop-gradient when computing gradients, which is equivalent to the exact gradient of the reverse KL via
+the log-derivative trick. However, computing the reverse KL over the full vocabulary at every token
+position is computationally expensive, especially for large language models with very large vocabularies.
+A practical compromise is Top-k OPD, which restricts the KL computation to the k tokens with the
+highest student probabilities:                                                                 
+                                                           |o|
+             LtOoPp-Dk() = Eo(|q)  DKL (St)  T(St)  ,
+                                                           t=1
+where St is the set of top-k tokens.
+The most widely adopted variant is sampled-token OPD. It uses a single Monte Carlo sample
+ot  ( | q, o<t) to approximate the reverse KL gradient:                                    
+                                                               |o|
+             LsOaPmDple()                =  Eo (|q)                log     (ot   |  q, o<t)     .
+                                                                           T (ot  |  q, o<t)
+                                                              t=1
+The log-ratio log(/T ) is treated as a constant reward with stop-gradient.
+4. Method
+4.1. Revisiting Sampled-Token OPD from an RLVR Perspective
+We begin with the sampled-token OPD loss. Recall that sampled-token OPD approximates the reverse
+KL gradient using a single Monte Carlo sample. The loss over the entire response o = {o1, . . . , o|o|} is
+defined as:
+                                                               |o|
+             LOsaPmDple()                =  Eo (|q)                log     (ot   |  q, o<t)     .
+                                                                           T (ot  |  q, o<t)
+                                                              t=1
+For a sampled response o  ( | q), the per-token loss is:
+                                            t    =  log   (ot   |   q, o<t) .
+                                                         T (ot  |   q, o<t)
+The gradient of the sequence-level loss with respect to  is:
+              LOsaPmDple ()           =  |o|  log    (ot   | q, o<t)            log (ot    |  q, o<t).
+                                         t=1        T (ot  | q, o<t)
+                                                           5
+                  On-policy Distillation with Verifiable Reward
+We now compare this with the standard RLVR gradient. Recall from Section 3 that the RLVR loss for a
+trajectory with reward R is:
+                                                                                           |o|
+                                          LRLVR() = -R  log (ot | q, o<t).
+                                                                                          t=1
+Its gradient is:
+                                                        |o|
+                  LRLVR() = -R   log (ot | q, o<t).
+                                                       t=1
+We observe that the sampled-token OPD gradient shares the same form as the RLVR gradient, where the
+log-ratio term corresponds to the reward coefficient. By matching the coefficients of  log (ot|q, o<t),
+we obtain:                                                   (ot     |  q, o<t)
+                                                            T (ot    |  q, o<t)
+                                           -R       =  log                       .
+this observation allows us to reinterpret the log-ratio term as an implicit token-level reward ROPD(ot)
+                  ROPD(ot)     =           - log     (ot    |  q, o<t)  =   log  T (ot  |  q, o<t) .
+                                                    T (ot   |  q, o<t)            (ot   |  q, o<t)
+However, unlike RLVR, where the reward sign is determined by the verifier outcome, the sign of Ropd is
+solely determined by the teacher-student probability ratio. To analyze their alignment, we consider two
+cases based on trajectory correctness:
+                  ROPD(ot)  =  log         T (ot    |  q, o<t)      (+1),  trajectory correct,
+                               log          (ot     |  q, o<t)      (-1),  trajectory incorrect.
+                                            (ot     |  q, o<t)
+                                           T (ot    |  q, o<t)
+In other words, on correct trajectories, the gradient is weighted by log(T /); on incorrect trajectories,
+it is weighted by log(/T ) with a negative sign.
+The empirical RLVR principle requires that correct trajectories receive positive rewards and incorrect
+trajectories receive negative rewards. However, the sign of log(T /) is determined by whether T > 
+or T < , which is independent of trajectory correctness. This creates two failure cases: correct
+trajectories can receive negative rewards when T < , and incorrect trajectories can receive positive
+rewards when T > . Both violate the RL principle.
+4.2. OPDVR: A Simple Gated Mechanism
+We propose On-policy Distillation with Verifiable Reward (OPDVR) to resolve this issue. The solution
+is extremely simple: apply a ReLU gate to enforce RLVR compliance on the sampled token while
+preserving the teacher's distributional guidance.
+The reward can be written as:              0,  log  T (ot   |  q, o<t)      (+1),  trajectory correct,
+                                      max            (ot    |  q, o<t)      (-1),  trajectory incorrect.
+                  ROPDVR(ot) = max         0,  log   (ot    |  q, o<t)
+                                                    T (ot   |  q, o<t)
+The corresponding loss is:
+                                                                             |o|
+                                 LOPDVR() = - ROPDVR(ot)  log (ot | q, o<t).
+                                                                            t=1
+                                                               6
+                       On-policy Distillation with Verifiable Reward
+Student Policy    Teacher Signal            OPDVR Gated Reward Mechanism                  Policy Optimization
+    Prompt 
+                  Teacher Policy                                  Verifier                     OPDVR Objective
+Student Policy                                                 {+, - }
+                                                                                       OPDVR() =- OPDVR()log  ()
+Student Response                            ReLU-gated token reward OPDVR()
+    ( )                                                                                                                 
+                  Distribution Discrepancy  If  =+  (correct trajectory)
+ = {1, ..., ||}                                                (,           <)             Compatible RL optimizer
+                            (,  <)          OPDVR() =   0,log  (,           <)   (+1)           GRPO, REINFORCE
+                            (,  <)
+                    =  log           .                                                        Upgrade Student 
+                                            If  =-  (incorrect trajectory)  <)
+                                                               (,           <)
+                     = 1,2, ..., ||         OPDVR() =   0,log  (,                (-1)
+                            Figure 2: Training pipeline of OPDVR.
+This gated mechanism ensures that:
+   Correct trajectories receive non-negative rewards, and incorrect trajectories receive non-positive
+     rewards, aligning the reward sign with trajectory correctness.
+   For tokens on correct trajectories, the reward magnitude is larger when the teacher is more confident
+     than the student, i.e., log(T /) is larger. This encourages the model to reinforce choices that are
+     both correct and reliable according to the teacher.
+   For tokens on incorrect trajectories, the penalty magnitude is larger when the student is more
+     confident than the teacher, i.e., log(/T ) is larger. This forces the model to suppress overconfident
+     mistakes.
+4.3. Interpreting the ReLU Gating Mechanism as a Conditional Mask
+In this subsection, we interpret the ReLU gating mechanism in OPDVR as a conditional token mask :
+it selectively zeroes out gradient updates on tokens whose learning direction conflicts with the verifier
+signal. Standard sampled-token OPD lacks this mask, so it inevitably updates all tokens based solely on
+the teacher-student confidence ratio, regardless of trajectory correctness.
+To see this, recall the standard OPD gradient for a sampled token a:
+gOPD =              log T      log (a)         -               log                 log (a)             .  (1)
+                                                                   T
+                            +                                                   +
+                  Term A: push up (teacher more confident) Term B: pull down (student more confident)
+The OPDVR gradient instead applies the ReLU gate conditioned on the verifier reward R  {+1, -1}:
+                                            Term A, R = +1,                                               (2)
+                            gOPDVR = -Term B, R = -1.
+Thus, compared to standard OPD, OPDVR removes exactly two types of tokens whose updates conflict
+with the verifier:
+   Type I Conflicting Token (Correct Trajectory,  > T ): When the trajectory is correct
+     (R = +1), the student has already produced the right answer. If the student is more confident
+     than the teacher on a specific token ( > T ), then Term B is activated. Standard OPD applies
+     a negative gradient, pulling down this correct token's probability to match the teacher's lower
+     confidence. This update works against the verifier signal in two ways:
+       1. The student's higher confidence is consistent with the correct outcome.
+       2. Reducing the student's confidence on a correct answer introduces a distributional distortion
+           that is not driven by task performance.
+                                            7
+                                           On-policy Distillation with Verifiable Reward
+ Type II Conflicting Token (Incorrect Trajectory, T > ): When the trajectory is incorrect
+  (R = -1), the student has produced a wrong answer. If the teacher is more confident than the
+  student on a specific token (T > ), then Term A is activated. Standard OPD applies a positive
+  gradient, pushing up this incorrect token's probability to align with the teacher. This update works
+  against the verifier signal in two ways:
+    1. The teacher's high confidence does not accompany a correct trajectory here.
+    2. Increasing the probability of tokens on an incorrect trajectory reinforces a reasoning pattern
+        that the verifier has marked as wrong.
+By masking out these two token types, OPDVR preserves the student's correct high-confidence predictions
+and withholds the teacher's guidance on wrong answers. The teacher still controls the magnitude of the
+update via the log-ratio, but the verifier now determines the direction--reinforce or suppress--so that
+the distillation process never works against the task reward. We provide a theoretical analysis of
+OPDVR in Appendix A. Under a soft-value teacher assumption, we show that a single verifier-gated
+mirror update jointly improves task success and preserves teacher matching: task success does not
+decrease for any step size, and teacher KL does not increase for a modest step size. This provides a
+principled justification for why OPDVR can improve task performance without sacrificing distributional
+alignment.
+4.4. Group Relative Policy Distillation (GRPD)
+Having established that OPDVR transforms sampled-token OPD into a proper RLVR method with a
+binary verifier reward, a natural extension is to replace this coarse binary signal with a more nuanced,
+group-relative advantage estimate like GRPO (Guo et al., 2025; Shao et al., 2024).
+Recall from Section 3 that GRPO computes a group-relative advantage A^i,t for each token position t in
+response oi:
+                          A^i,t       =   Ri  - mean({Rj}Gj=1)          ,
+                                               std({Rj }Gj=1 )
+where Ri  {0, 1} is the verifier reward for response oi, and G is the group size. The key property of
+A^i,t is that it is positive for responses that are better than the group average, and negative for those
+that are worse--capturing relative performance within the sampled batch.
+We now apply the same ReLU gating logic, but with the binary correctness sign R replaced by the
+group-relative advantage A^i,t. The GRPD reward becomes:
+                                      0,  log    T (oi,t  |  q, oi,<t)      (+1),     A^i,t > 0,
+                                 max              (oi,t   |  q, oi,<t)      (-1),     A^i,t < 0.
+              RGRPD(oi,t) = max
+                                      0,  log     (oi,t   |  q, oi,<t)
+                                                 T (oi,t  |  q, oi,<t)
+Equivalently, this can be written compactly as:
+              RGRPD(oi,t) = sign(A^i,t)  ReLU    sign(A^i,t)    log      T (oi,t  |  q, oi,<t)   ,
+                                                                            (oi,t   |  q, oi,<t)
+where sign(A^i,t) ensures the direction of the update is governed by the advantage sign.
+The corresponding loss is:
+              LGRPD()  =  -1    G      1    |oi|  RGRPD(oi,t)    log (oi,t         |  q, oi,<t).
+                            G  i=1    |oi|  t=1
+                                                  8
+                                              On-policy Distillation with Verifiable Reward
+Table 1: Results on same-architecture distillation (Qwen3-4B  Qwen3-4B-RL). All models are evaluated
+with avg@16 accuracy.
+Method                 AIME24   AIME25   AMC    MATH500         Minerva  OlympiadBench  Avg.
+Student (Qwen3-4B)        24.0     15.8   60.8       80.9          27.6           42.9  42.0
+Teacher (Qwen3-4B-RL)     36.0     29.0   65.9       87.0          35.4           49.3  50.4
+Sampled-Token OPD         34.2     26.0   63.1       85.5          31.6           46.5  47.8
+Top-64 OPD                34.6     23.5   62.0       85.0          32.2           46.8  47.4
+OPD+GRPO                  33.1     24.2   64.4       85.2          32.9           46.5  47.7
+RLSD                      28.7     20.0   62.1       82.8          31.2           44.0  44.8
+ExOPD                     29.8     26.9   62.2      86.6           35.9           46.6  47.9
+SG-OPD                    31.6     26.2   61.2       84.7          35.2           45.8  47.5
+OPDVR (Ours)              36.9     28.1   64.8       84.7          33.2          47.0   49.1
+Table 2: Results on cross-architecture distillation (Qwen3-1.7B-Base  Qwen3-4B-Base-RL). All models
+are evaluated with avg@16 accuracy.
+Method                      AIME24   AIME25   AMC    MATH500    Minerva  OlympiadBench  Avg.
+Student (Qwen3-1.7B-Base)       4.1      1.7   23.2       48.9      8.9           17.1  17.3
+Teacher (Qwen3-4B-Base-RL)     10.6     13.1   40.3       74.2     17.2           30.0  30.9
+Sampled-Token OPD               6.5      2.1   24.8       59.1     11.5           21.6  20.9
+Top-64 OPD                      8.5      3.3   26.4       60.1     10.7           21.4  21.7
+OPD+GRPO                        8.3      1.7   23.2       58.0     10.2           21.8  20.5
+RLSD                            6.6      2.9   28.7       59.3     10.4           21.6  21.6
+ExOPD                           7.0      3.3   25.9       60.4     12.3           21.4  21.6
+SG-OPD                          5.5      2.8   28.2       59.7     10.7           22.3  21.5
+OPDVR (Ours)                    8.5      3.3   30.3      60.8      11.6          22.0   22.8
+5. Experiments
+5.1. Main Experimental Settings
+We conduct experiments on both same-architecture and cross-architecture distillation settings to evaluate
+the effectiveness of our method.
+Same-architecture setting. We use Qwen3-4B-nonthinking as the student model and distill it from a
+teacher model of the same architecture, which is obtained by training Qwen3-4B with GRPO on the
+DeepMath dataset (He et al., 2026). Following Yang et al. (2026b), we use the filtered subset of the
+DeepMath dataset consisting of 57k samples with difficulty level  6.
+Cross-architecture setting. We use the DAPO-Math-17k dataset (Yu et al., 2026). The teacher
+model is Qwen3-4B-base, fine-tuned with GRPO for 3 epochs on the same dataset. The student model
+is Qwen3-1.7B-base. The distillation training runs for 3 epochs.
+Baselines. We compare against Sampled-Token OPD, Top-64 OPD, OPD+GRPO (Xiao et al., 2026),
+RLSD (Yang et al., 2026a), ExOPD (Yang et al., 2026b), and SG-OPD (Xu et al., 2026b). Implementation
+details of all baselines are provided in Appendix D.2.
+Benchmarks. We evaluate all models on six reasoning benchmarks: AIME24, AIME25, AMC,
+MATH500, Minerva, and OlympiadBench.
+5.2. Main Results
+Tables 1 and 2 report the main results on six reasoning benchmarks. As shown in both tables, OPDVR
+consistently outperforms all baselines in terms of average accuracy across both distillation settings. In
+the same-architecture setting, OPDVR achieves the highest average score of 49.1, outperforming the
+next best method (ExOPD, 47.9) by 1.2 points, and even surpasses the teacher model on AIME24
+                                                                  9
+                                              On-policy Distillation with Verifiable Reward
+Table 3: Results on Group Relative Policy Distillation (Qwen3-4B  Qwen3-4B-RL). All models are
+evaluated with avg@16 accuracy.
+Method                 AIME24   AIME25   AMC    MATH500    Minerva  OlympiadBench  Avg.
+Student (Qwen3-4B)        24.0     15.8   60.8       80.9     27.6           42.9  42.0
+Teacher (Qwen3-4B-RL)     36.0     29.0   65.9       87.0     35.4           49.3  50.4
+GRPO                      28.3     20.8   62.3       83.9     28.9           44.6  44.8
+OPD                       32.0     31.7   65.6       85.4     28.9           46.6  48.4
+Distilled RL              33.1     28.9   66.6      86.3      30.3           46.8  48.7
+GRPD (Ours)               34.8     31.7   67.0       85.6     30.5          47.0   49.4
+Table 4: Ablation study on the gating mechanism. We compare OPD, OPDVR, and an inverse-gated
+variant where the ReLU gate is applied in the opposite direction.
+Method                 AIME24   AIME25   AMC    MATH500    Minerva  OlympiadBench  Avg.
+Student (Qwen3-4B)        24.0     15.8   60.8       80.9     27.6           42.9  42.0
+Teacher (Qwen3-4B-RL)     36.0     29.0   65.9       87.0     35.4           49.3  50.4
+OPD                       34.2     26.0   63.1       85.5     31.6           46.5  47.8
+OPDVR (Ours)              36.9     28.1   64.8       84.7     33.2           47.0  49.1
+Inverse-Gated             30.3     21.2   62.3       83.6     27.7           42.8  44.6
+(36.9 vs. 36.0). In the cross-architecture setting, OPDVR again achieves the best average score of
+22.8, outperforming the strongest baseline (Top-64 OPD, 21.7) by 1.1 points, with notable gains on
+AMC (30.3 vs. 28.7 for RLSD) and OlympiadBench (22.0 vs. 21.8 for OPD+GRPO), highlighting its
+robustness to both architectural differences and diverse baseline designs.
+5.3. Group Relative Policy Distillation
+To further validate the effectiveness of replacing the binary verifier reward with group-relative advantages,
+we instantiate OPDVR with GRPO-style advantage estimation (describe in Section 4.4) and evaluate
+it under the same-architecture setting. The teacher model is the same Qwen3-4B-Nonthinking model
+trained with GRPO on DeepMath. The student model is Qwen3-4B-nonthinking. To more cleanly
+evaluate the effectiveness of replacing binary rewards with group-relative advantages, we conduct this
+experiment on DAPO-Math-17K, distinct from the teacher's DeepMath training data. The group size is
+set to G = 8. We compare GRPD against GRPO, standard sampled-token OPD and Distilled RL (Wang
+et al., 2026), a method that selectively applies OPD on positive advantages and GRPO on negative
+advantages.
+Table 3 reports the results. GRPD consistently outperforms all baselines across all six benchmarks.
+It achieves notable gains of 6.5 points on AIME24 and 10.9 points on AIME25 over GRPO, and
+surpasses Distilled RL by 1.7 points on AIME24 and 0.7 points on average, demonstrating that a unified
+group-relative advantage formulation yields stronger and more stable improvements than heuristic
+advantage-based switching between OPD and RLVR objectives.
+5.4. Ablation Study: Inverse-Gated Experiment
+To examine the effectiveness of the gating mechanism in OPDVR, we conduct an inverse-gated ablation
+under the same-architecture setting (Qwen3-4B  Qwen3-4B-RL) on DeepMath, following the same
+experimental setup as the main experiments.. Recall that OPDVR keeps a token only when its update
+direction agrees with the verifier signal: on a correct trajectory (R=+1), tokens where the teacher is more
+confident than the student (T > ) are kept and tokens where the student is already more confident
+( > T ) are gated out; on an incorrect trajectory (R= - 1), the roles are reversed  tokens where the
+student is more confident than the teacher are kept, and tokens where the teacher is more confident are
+gated out. The inverse-gated variant swaps these two sets exactly: it keeps the tokens that OPDVR gates
+                                                                  10
+                                               On-policy Distillation with Verifiable Reward
+                            OPDVR                                                                                              (+1.3)
+                            OPD
+0.75                        Inverse-Gated
+0.70
+Accuracy Reward
+0.65                                                                                                                                   (-3.2)
+                                                                                             Avg Accuracy (6 Benchmarks)0.60
+0.55
+0.50
+0.45                        20             40  60         80  100                                                         OPD  OPDVR(Ours) Inverse-Gated
+                         0
+                                           Training Step
+Figure 3: Ablation study on the gating mechanism. Left: training-time accuracy reward of OPD,
+OPDVR, and the inverse-gated variant. Right: average accuracy over six benchmarks.
+out (the student-more-confident tokens on correct trajectories and the teacher-more-confident tokens on
+incorrect trajectories), and gates out the tokens that OPDVR keeps, while keeping the masking ratio
+and everything else unchanged.
+Table 4 shows the final benchmark results, and Figure 3 tracks the accuracy reward on the training
+set. The three variants start from the same point and separate monotonically throughout training,
+yielding a consistent ordering OPDVR > OPD > Inverse-Gated in both the training curves and the
+final benchmarks. Reversing the gate falls below vanilla OPD on all six benchmarks, confirming the
+effectiveness of the gating mechanism. Notably, even the inverse-gated variant still improves over the
+initial model, indicating that the teacher's distributional guidance remains useful--though its benefits
+are substantially hindered when the sign is misaligned with trajectory correctness
+5.5. Training Dynamics
+To understand how token-level gating shapes the distillation process, we track three quantities throughout
+training: the student policy entropy, the average response length, and the zero-gated token ratio, i.e.,
+the fraction of tokens whose distillation loss is masked by the gate. Figure 4 shows the dynamics of the
+same-architecture setting (Qwen3-4B  Qwen3-4B-RL) and the cross-architecture setting (Qwen3-1.7B-
+Base  Qwen3-4B-Base-RL), respectively.
+The entropy and response-length trajectories of the sampled-token OPD baseline show no consistent
+pattern across settings; instead, they depend strongly on the teacherstudent pair. In the same-
+architecture setting, the entropy of both methods drifts mildly upward (from 0.33 to 0.40) while
+the response length inflates by more than four times, from roughly 1.6k to over 6.7k tokens. In the
+cross-architecture setting, the picture inverts: the student entropy collapses rapidly from 2.0 at the
+start of training and the response length stays nearly flat throughout. These quantities therefore do
+not follow a setting-independent trend  their evolution is dictated by the specific teacher and student
+models rather than by the distillation objective itself.
+In contrast, the zero-gated token ratio is consistent across both settings. It remains in a band around
+fifty percent during the entire course of training (0.480.50 for the 4B student and 0.400.44 for the
+1.7B student), never degenerating toward the trivial extremes of gating all or no tokens. This means
+that roughly half of the sampled tokens are zeroed by the ReLU gate at any point of training. Recalling
+the failure cases identified in Section 4, these are exactly the tokens whose implicit OPD reward pushes
+against the RLVR direction: on correct trajectories where the student already assigns higher probability
+                                                                  11
+                                                                    On-policy Distillation with Verifiable Reward
+                                                                                                                            OPDVR                  OPD
+                                                                                               6000
+         0.42                                                                 Response Length  5000                                                               Zero-Gated Token Ratio  0.53
+         0.40                                                                                                                                                                             0.52
+Entropy  0.38                                                                                  4000                                                                                       0.51
+         0.36                                                                                                                                                                             0.50
+         0.34                                                                                  3000                                                                                       0.49
+         0.32                                                                                                                                                                             0.48
+                                                                                               2000
+                                 0                                                                                                                                                                                0
+                                        40      80      120         160  200                         0                      40      80      120         160  200                                                         40      80      120         160  200
+                                                Training Step                                                                       Training Step                                                                                Training Step
+                                        (a) Training dynamic of same-architecture distillation (Qwen3-4B  Qwen3-4B-RL).
+                                                                                                                            OPDVR                  OPD
+                                                                                               1400
+         2.25                                                                                  1300                                                               Zero-Gated Token Ratio  0.44
+         2.00
+         1.75                                                                 Response Length  1200
+         1.50
+Entropy  1.25                                                                                                                                                                             0.42
+         1.00
+         0.75                                                                                  1100
+         0.50
+         0.25                                                                                                                                                                             0.40
+                                 0                                                             1000
+                                                                                                                                                                                          0.38
+                                                                                               900
+                                                                                                                                                                                          0.36
+                                    20      40  60  80  100    120  140  160                   800                      20      40  60  80  100    120  140  160                                0                    20      40  60  80  100    120  140  160
+                                                                                                                     0
+                                                Training Step                                                                       Training Step                                                                                Training Step
+         (b) Training dynamic of cross-architecture distillation (Qwen3-1.7B-Base  Qwen3-4B-Base-RL).
+                                                                              Figure 4: Training dynamics
+than the teacher ( > T ), and on incorrect trajectories where the teacher still outranks the student
+(T > ). The stable ratio indicates that such RLVR-violating tokens constitute a persistent fraction
+of the data throughout training  the gate consistently filters them out while distilling the remaining
+tokens with their full teacherstudent log-ratio magnitude.
+6. Conclusion
+We revisited sampled-token OPD from an RLVR perspective and observed that its implicit reward is
+governed by the teacher-student probability ratio rather than trajectory correctness, which can lead to
+updates that can penalize tokens in correct trajectories or reward tokens in incorrect ones. To address
+this, we proposed OPDVR, which adds a simple ReLU gate on the sampled token to enforce RLVR
+compliance. This minimal modification combines OPD and RLVR without any hyperparameter or
+heuristic trade-off. Experiments across mathematical reasoning benchmarks demonstrate that OPDVR
+consistently outperforms standard OPD.
+More importantly, by reformulating OPD as an RLVR method, OPDVR becomes a general framework
+that can be readily integrated with any policy gradient algorithm, including REINFORCE, GRPO,
+and DAPO. We instantiate this with GRPO and present Group Relative Policy Distillation (GRPD),
+which further demonstrates the versatility and strength of our approach. The empirical success of
+both OPDVR and GRPD across multiple benchmarks confirms that aligning distillation signals with
+trajectory correctness is not only effective but also broadly applicable, offering a simple yet powerful
+recipe for future post-training methods.
+                                                                                                                                    12
+                                              On-policy Distillation with Verifiable Reward
+References
+Akhondzadeh, M. S., Lingam, V., Tejaswi, A., Ekbote, C., Sanghavi, S., and Bojchevski, A. Reward-gated
+  on-policy distillation. arXiv preprint arXiv:2607.04037, 2026.
+Cai, Q., Ma, Y., Li, L., Li, P., Chen, Y., Guo, Q., Zou, Y., Gui, T., Feng, X., and Qin, B. H^2 sd: Hybrid
+  hindsight self-distillation. arXiv preprint arXiv:2607.18955, 2026.
+Fu, Y., Huang, H., Jiang, K., Liu, J., Jiang, Z., Zhu, Y., and Zhao, D. Revisiting on-policy distillation:
+  Empirical failure modes and simple fixes. arXiv preprint arXiv:2603.25562, 2026.
+Guo, D., Yang, D., Zhang, H., Song, J., Zhang, R., Xu, R., Zhu, Q., Ma, S., Wang, P., Bi, X., et al.
+  Deepseek-r1: Incentivizing reasoning capability in llms via reinforcement learning. arXiv preprint
+  arXiv:2501.12948, 2025.
+Hammoud, H. A. A. K., Alhamoud, K., Hammoud, A., Bou-Zeid, E., Ghassemi, M., and Ghanem, B.
+  Train long, think short: Curriculum learning for efficient reasoning. arXiv preprint arXiv:2508.08940,
+  2025.
+He, Z., Liang, T., Xu, J., Liu, Q., Chen, X., Wang, Y., Song, L., Yu, D., Liang, Z., Wang, W., et al.
+  Deepmath-103k: A large-scale, challenging, decontaminated, and verifiable mathematical dataset for
+  advancing reasoning. In International Conference on Learning Representations, volume 2026, pp.
+  138306138322, 2026.
+Hou, B., Zhang, Y., Ji, J., Liu, Y., Qian, K., Andreas, J., and Chang, S. Thinkprune: Pruning long
+  chain-of-thought of llms via reinforcement learning. arXiv preprint arXiv:2504.01296, 2025.
+Hou, W., Peng, S., Wang, W., Ruan, Z., Zhang, Y., Zhou, Z., Gao, M., Chen, Y., Wang, K., Yang,
+  H., et al. Uni-opd: Unifying on-policy distillation with a dual-perspective recipe. arXiv preprint
+  arXiv:2605.03677, 2026.
+Huang, C., Zhang, Z., and Cardie, C. Hapo: Training language models to reason concisely via history-
+  aware policy optimization. In Proceedings of the AAAI Conference on Artificial Intelligence, volume 40,
+  pp. 3112231130, 2026.
+Hubotter, J., Lubeck, F., Behric, L. D., Baumann, A., Bagatella, M., Marta, D., Hakimi, I., Shenfeld,
+  I., Buening, T. K., Guestrin, C., and Krause, A. Reinforcement learning via self-distillation. ArXiv,
+  abs/2601.20802, 2026. URL https://api.semanticscholar.org/CorpusID:285102353.
+Jaech, A., Kalai, A., Lerer, A., Richardson, A., El-Kishky, A., Low, A., Helyar, A., Madry, A., Beutel,
+  A., Carney, A., et al. Openai o1 system card. arXiv preprint arXiv:2412.16720, 2024.
+Jiang, Y., Li, Y., Chen, G., Liu, D., Cheng, Y., and Shao, J. Rethinking entropy regularization in large
+  reasoning models. arXiv preprint arXiv:2509.25133, 2025.
+Jin, W., Min, T., Yang, Y., Wei, D., Zhou, Y., Kadhe, S. R., Baracaldo, N., and Lee, K. Entropy-aware
+  on-policy distillation of language models. arXiv preprint arXiv:2603.07079, 2026.
+Li, G., Yang, T., Fang, J., Song, M., Zheng, M., Guo, H., Zhang, D., Wang, J., and Chua, T.-S.
+  Unifying group-relative and self-distillation policy optimization via sample routing. arXiv preprint
+  arXiv:2604.02288, 2026a.
+Li, Y., Zuo, Y., He, B., Zhang, J., Xiao, C., Qian, C., Yu, T., Gao, H.-a., Yang, W., Liu, Z., et al.
+  Rethinking on-policy distillation of large language models: Phenomenology, mechanism, and recipe.
+  arXiv preprint arXiv:2604.13016, 2026b.
+Liu, W., Zhou, R., Deng, Y., Huang, Y., Liu, J., Deng, Y., Zhang, Y., and He, J. Learn to reason
+  efficiently with adaptive length-based reward shaping. arXiv preprint arXiv:2505.15612, 2025.
+Oh, M., Song, S., Choi, G., Choi, Y., and Jo, Y. Kl for a kl: On-policy distillation with control variate
+  baseline. arXiv preprint arXiv:2605.07865, 2026.
+                                                                 13
+                                              On-policy Distillation with Verifiable Reward
+Petrenko, A., Lipkin, B., Chen, K., Wijmans, E., Cusumano-Towner, M., Giryes, R., and Krhenbhl, P.
+  Entropy-preserving reinforcement learning. arXiv preprint arXiv:2603.11682, 2026.
+Schulman, J., Wolski, F., Dhariwal, P., Radford, A., and Klimov, O. Proximal policy optimization
+  algorithms. arXiv preprint arXiv:1707.06347, 2017.
+Shao, Z., Wang, P., Zhu, Q., Xu, R., Song, J., Bi, X., Zhang, H., Zhang, M., Li, Y., Wu, Y., et al.
+  Deepseekmath: Pushing the limits of mathematical reasoning in open language models. arXiv preprint
+  arXiv:2402.03300, 2024.
+Sheng, G., Zhang, C., Ye, Z., Wu, X., Zhang, W., Zhang, R., Peng, Y., Lin, H., and Wu, C. Hybridflow:
+  A flexible and efficient rlhf framework. In Proceedings of the Twentieth European Conference on
+  Computer Systems, pp. 12791297, 2025.
+Su, Z., Pan, L., Lv, M., Li, Y., Hu, W., Zhang, F., Gai, K., and Zhou, G. Ce-gppo: Coordinating entropy
+  via gradient-preserving clipping policy optimization in reinforcement learning. ArXiv, abs/2509.20712,
+  2025. URL https://api.semanticscholar.org/CorpusID:281526201.
+Sui, Y., Chuang, Y.-N., Wang, G., Zhang, J., Zhang, T., Yuan, J., Liu, H., Wen, A., Zhong, S., Zou, N.,
+  et al. Stop overthinking: A survey on efficient reasoning for large language models. arXiv preprint
+  arXiv:2503.16419, 2025.
+Trinh, T. H., Wu, Y., Le, Q. V., He, H., and Luong, T. Solving olympiad geometry without human
+  demonstrations. Nature, 625(7995):476482, 2024.
+Wang, C., Li, Z., Bai, J., Zhang, Y., Deng, H., Lan, G., and Wang, Y. Distilled reinforcement learning
+  for llm post-training. arXiv preprint arXiv:2607.17247, 2026.
+Xiang, V., Blagden, C., Rafailov, R., Lile, N., Truong, S., Finn, C., and Haber, N. Just enough
+  thinking: Efficient reasoning with adaptive length penalties reinforcement learning. arXiv preprint
+  arXiv:2506.05256, 2025.
+Xiao, B., Xia, B., Yang, B., Gao, B., Shen, B., Zhang, C., He, C., Lou, C., Luo, F., Wang, G., et al.
+  Mimo-v2-flash technical report. arXiv preprint arXiv:2601.02780, 2026.
+Xing, X., Wang, H., Gao, B., Li, Z., and Tang, Y. Trust region on-policy distillation. arXiv preprint
+  arXiv:2606.01249, 2026.
+Xu, A., Lin, B., Xue, B., Wang, B., Xu, B., Wu, B., Zhang, B., Lin, C., Dong, C., Ling, C., et al. Deepseek-
+  v4: Towards highly efficient million-token context intelligence. arXiv preprint arXiv:2606.19348, 2026a.
+Xu, H., Wang, H., Gao, Y., Li, J., Zhang, X., and Yuan, X. Sg-opd: Sign-gated on-policy distillation via
+  sign-consistency gating and phased teacher sampling. arXiv preprint arXiv:2606.09304, 2026b.
+Yang, A., Zhang, B., Hui, B., Gao, B., Yu, B., Li, C., Liu, D., Tu, J., Zhou, J., Lin, J., et al. Qwen2.
+  5-math technical report: Toward mathematical expert model via self-improvement. arXiv preprint
+  arXiv:2409.12122, 2024.
+Yang, A., Li, A., Yang, B., Zhang, B., Hui, B., Zheng, B., Yu, B., Gao, C., Huang, C., Lv, C., et al.
+  Qwen3 technical report. arXiv preprint arXiv:2505.09388, 2025a.
+Yang, C., Qin, C., Si, Q., Chen, M., Gu, N., Yao, D., Lin, Z., Wang, W., Wang, J., and Duan, N.
+  Self-distilled rlvr. arXiv preprint arXiv:2604.03128, 2026a.
+Yang, K., Xu, X., Chen, Y., Liu, W., Lyu, J., Lin, Z., Ye, D., and Yang, S. Entropic: Towards stable
+  long-term training of llms via entropy stabilization with proportional-integral control. arXiv preprint
+  arXiv:2511.15248, 2025b.
+Yang, W., Liu, W., Xie, R., Yang, K., Yang, S., and Lin, Y. Learning beyond teacher: Generalized
+  on-policy distillation with reward extrapolation. arXiv preprint arXiv:2602.12125, 2026b.
+                                                                 14
+                                              On-policy Distillation with Verifiable Reward
+Yu, Q., Zhang, Z., Zhu, R., Yuan, Y., Zuo, X., Yue, Y., Dai, W., Fan, T., Liu, G., Liu, L., et al. Dapo:
+  An open-source llm reinforcement learning system at scale. Advances in Neural Information Processing
+  Systems, 38:113222113244, 2026.
+Zeng, A., Lv, X., Hou, Z., Du, Z., Zheng, Q., Chen, B., Yin, D., Ge, C., Huang, C., Xie, C.,

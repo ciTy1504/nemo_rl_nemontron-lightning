@@ -1,0 +1,401 @@
+1245 ../d06.txt
+arXiv:2611.21020v1 [cs.AI] 16 Nov 2026       SWE-OPD: On-Policy Distillation for Agentic Coding
+                                        Yuhang He1,, Yanyu Chen2,, Chuanzhe Guo3,, Jie Zhu4,#,, Zichen Tian2, Hongyu
+                                        Ge1, Zixuan Ren4, Huang He4, Bingjin Chen4, Junyuan Shang4, Shuohuan Wang4,
+                                        Yongqi Zhang1,, Irwin King2,, Jing Liu4
+                                        1The Hong Kong University of Science and Technology (Guangzhou)
+                                        2The Chinese University of Hong Kong 3Harbin Institute of Technology
+                                        4ERNIE Team, Baidu
+                                         Equal Contribution #Project Lead Corresponding Author
+                                        Email: zhujie13@baidu.com
+                                        Abstract
+                                        In this work, we study on-policy distillation (OPD) for transferring agentic coding
+                                        capabilities from a large teacher model to a smaller student model. Prior work
+                                        has focused primarily on reasoning and short-horizon agentic tasks. We present
+                                        SWE-OPD, a minimal OPD study for software engineering, where the student interacts
+                                        with executable repositories and the teacher supervises the prefixes visited by the
+                                        student. Across three teacherstudent pairs, two training sources, and three SWE
+                                        benchmarks, we find that on-policy supervision transfers coding capability: super-
+                                        vision from Qwen3.6-27B increases the SWE-bench Pro resolve rate of Qwen3.5-9B
+                                        from 35.9% to 39.4%. Refreshing trajectories is not strictly required either, as an offline
+                                        variant with cached teacher scores still improves over the student baselines while
+                                        cutting end-to-end GPU-hours by 59.4%72.6% and halving peak GPU allocation,
+                                        at benchmark-dependent accuracy. Furthermore, we extend the offline variant to
+                                        corss-tokenizer scenarios: distilling GLM-4.5-Air from DeepSeek-V4-Flash-0731
+                                        raises its SWE-bench Pro and Multilingual resolve rate from 35.8% to 39.7% and
+                                        from 41.8% to 46.2%, around 4% and 4.6% improvement, respectively. We also
+                                        find that a decreasing loss, however, does not necessarily indicate improved agent
+                                        performance: under top-K reverse-KL loss, one student exhibits severe repetition
+                                        despite a decreasing loss. We identify a support-mass gradient term as a potential
+                                        mechanism underlying this failure.
+                                        Code: https://github.com/ernie-research/SWE-OPD
+                                        Nov 16, 2026
+                                                                                               1
+Contents
+1 Introduction                                                  3
+2 Related Work                                                  4
+3 Preliminaries                                                 4
+4 SWE-OPD: On-Policy Distillation for SWE                       4
+4.1 Rollout in Executable Repositories . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 5
+4.2 Teacher Scoring on Student-Visited Prefixes . . . . . . . . . . . . . . . . . . . . . . . . . . . 5
+4.3 Student Optimization via Distillation . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 5
+4.4 Capability Transfer to Coding Agents . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 6
+4.5 Top-K Selection and Support Analysis . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 7
+5 Offline SWE-OPD                                               8
+5.1 Offline Supervision Construction . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 8
+5.2 Student Optimization on Fixed Prefixes . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 8
+5.3 Performance and Cost of Offline Supervision . . . . . . . . . . . . . . . . . . . . . . . . . . 9
+5.4 Resource Cost and Its Attribution . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 10
+6 Diagnosing Training Collapse under the top-k reverse-KL Loss  10
+6.1 How GLM Training Collapses . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 10
+6.2 Support Escape in the Truncated Loss . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 11
+7 Conclusion                                                    11
+8 Future Work                                                   12
+A Experimental Setup and Implementation Details                 17
+A.1 Training Data and Model Configurations . . . . . . . . . . . . . . . . . . . . . . . . . . . . 17
+A.2 Optimization and Checkpoint Selection . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 17
+A.3 Agent Scaffold and Tools . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 18
+A.4 Evaluation Protocol . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 18
+A.5 System and User-Message Templates . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 18
+B Gradient Analysis of the Implemented Top-K loss               21
+B.1 Forward Value and Backward Computation . . . . . . . . . . . . . . . . . . . . . . . . . . . 21
+B.2 Expected Gradient of the Sampled-Token Loss . . . . . . . . . . . . . . . . . . . . . . . . . 22
+B.3 Logit-Level Mechanism and Constructed Example . . . . . . . . . . . . . . . . . . . . . . . 22
+                                           2
+SWE-OPD: On-Policy Distillation for Agentic Coding  Nov 16, 2026
+1 Introduction
+On-policy distillation (OPD) (Li et al., 2026; Agarwal et al., 2024b; Lu & Lab, 2025; Yang et al., 2026b;
+Zhao et al., 2026b; Yang et al., 2026c; Song & Zheng, 2026; Wu et al., 2026; Gu et al., 2024) transfers the
+capabilities of a strong teacher to a student through token-level supervision on trajectories generated
+by the student. This distinguishes OPD from conventional knowledge distillation and supervised fine-
+tuning (Gou et al., 2021; Hinton et al., 2015; Ye et al., 2025), which typically rely on fixed, teacher-generated
+responses. Accordingly, OPD has recently attracted growing attention, with applications ranging from
+reasoning (Li et al., 2026; Xing et al., 2026; Yang et al., 2026b;a; Hou et al., 2026; Wu et al., 2026) to relatively
+simple agentic tasks such as web search (Zhou et al., 2026; Wang et al., 2026c;b) 1. Nevertheless, the
+effectiveness of OPD in long-horizon tasks that require interaction with an environment, such as software
+engineering (SWE), remains underexplored.
+However, dense supervision alone does not guarantee that OPD will improve SWE agents. An erroneous
+action can modify repository contents or alter the observations that inform subsequent decisions, requiring
+the teacher to score histories that differ from those generated under its own policy. Moreover, long
+interaction histories make teacher scoring costly. Practical approximations, such as restricting scored
+candidates or training on fixed trajectories, change how supervision is used or where it is applied. These
+considerations make SWE a demanding setting for examining both the effectiveness and the limitations
+of on-policy teacher supervision. Recent analyses of OPD also highlight the importance of reliable
+supervision over long trajectories (Li et al., 2026).
+We investigate these questions through SWE-OPD, a minimal distillation setup for coding agents. A small
+student interacts with executable repositories, while a larger teacher scores the student-visited prefixes.
+We compare a top-K reverse-KL loss with a sampled-token objective to examine whether the choice of
+candidate-level supervision affects task performance and training behavior. For simplicity, we use vanilla
+OPD and retain valid unresolved and budget-truncated trajectories, allowing us to evaluate distillation
+without requiring successful student demonstrations for every training example.
+We further examine whether effective distillation requires continually refreshed student trajectories.
+Following the offline approach explored in Lightning OPD (Wu et al., 2026), Offline SWE-OPD collects
+trajectories from the initial student and precomputes teacher supervision before optimization. This
+decouples rollout collection, teacher scoring, and student training, allowing the stages to share a GPU
+pool. The fixed offline trajectory distribution may diverge from the distribution induced by the evolving
+student policy. Hence, it is necessary to evaluate the offline variant through both downstream resolve
+rates and end-to-end resource use.
+Across three teacher-student pairs, two training sources, and three SWE benchmarks, our experiments
+demonstrate that vanilla OPD can improve instruction-tuned coding agents. For example, distillation on
+ScaleSWE with Qwen3.6-27B as the teacher increases the SWE-bench Pro resolve rate of Qwen3.5-9B from
+35.9% to 39.4%. In our internal-data experiments, offline SWE-OPD reduces end-to-end GPU-hours by
+59.4% for Qwen and 72.6% for GLM while also bringing improvement. The offline pipeline also accepts
+a teacher with a different tokenizer: merging generated tokens whose spans differ between the two
+tokenizations following the simplest method GOLD (Patio et al., 2025a), GLM-4.5-Air distilled from
+DeepSeek-V4-Flash-0731 improves on all three benchmarks. These results indicate a favorable trade-off
+between task performance and computational cost under the evaluated training budgets. Our experiments
+also reveal a limitation of evaluating distillation solely through its training objective. Although the top-K
+loss improves the Qwen student, the GLM student develops severe repetition even as its training loss
+decreases. In contrast, sampled-token training remains stable in the evaluated configuration. An analysis
+of the implemented top-K loss identifies a support-mass gradient that can shift probability outside the
+scored candidates, even at teacher-student agreement. This provides a potential failure mechanism for the
+top-K loss. Together, these findings motivate evaluating SWE distillation through task success, training
+behavior, and resource cost, and distinguishing supervision coverage from the reliability of the resulting
+updates. Our contributions are summarized:
+ Capability transfer in agentic coding. Our controlled study of long-horizon coding shows that teacher
+   supervision on student-visited prefixes can transfer capabilities across model scales and tokenizers,
+   improving coding agents without reinforcement learning or filtering trajectories by task success.
+ Learning without trajectory refresh. We show that online trajectory refresh is not required for
+   improvement. Using cached teacher supervision on fixed trajectories collected from the initial student
+   halves GPU-hours while maintaining satisfactory performance relative to online training.
+ Reliability beyond loss reduction. We demonstrate that optimizing the top-K loss can worsen
+    1In industry, OPD is viewed as an effective capability-merging method (Team, 2026; 2025; Xiaomi, 2026; Ma et al.,
+2026; GLM, 2026), enabling the integration of specialized capabilities from multiple teachers (usually derived from
+reinforcement learning) into a single student of the same size.
+                                                                    3
+SWE-OPD: On-Policy Distillation for Agentic Coding  Nov 16, 2026
+   alignment with the teacher even as the loss decreases. It exposes a structural risk of shifting probability
+   outside scored candidates, inspiring furture works on reconsidering OPD objectives.
+Scope of this study. This work is designed as a controlled study of vanilla OPD for SWE. We intentionally
+avoid combining OPD with reinforcement learning, data filtering, or specialized optimization techniques,
+allowing us to examine whether on-policy teacher supervision alone can transfer agentic coding capabili-
+ties across model scales. Therefore we believe that there remains room for further improving student
+performance, and we release our code to facilitate future exploration.
+2 Related Work
+Classical supervision learning is trained only on teacher-visited prefixes (Kim & Rush, 2016), while at
+test time the student must condition on its own, so errors compound along the trajectory. On-policy
+distillation (OPD) closes this gap by sampling trajectories from the student and letting the teacher score
+them, inheriting the on-/off-policy distinction from policy distillation for RL agents (Rusu et al., 2016).
+Lin et al. (2020) first brought DAgger-style (Ross et al., 2011) rollouts to autoregressive distillation;
+MiniLLM (Gu et al., 2024) minimises sequence-level reverse KL and shows it is equivalent to a policy
+gradient whose reward is the teacherstudent log-ratio; GKD (Agarwal et al., 2024a) unifies the resulting
+design space over data mixtures and divergences.
+Compared with reinforcement learning from verifiable rewards, where an entire rollout collapses into
+a single scalar (Shao et al., 2024; Guo et al., 2025), the appeal of OPD is the density of its signal: every
+sampled token receives gradient, which buys substantial compute savings at comparable accuracy (Lu
+& Lab, 2025). Existing methods vary along three axes (Song & Zheng, 2026): the divergence (JSD in
+GKD (Agarwal et al., 2023), skewed KL in DistiLLM (Ko et al., 2024), reverse KL where mode-seeking
+behaviour helps on reasoning tasks); the granularity of teacher access (the log-probability of the single
+sampled token, the teacher's top-K, or the full vocabulary); and whether the teacher is an external model
+or the student itself under privileged context (Zhao et al., 2026b).
+However, the reported gains are nonetheless concentrated on reasoning and relatively simple agentic
+tasks, such as competitive mathematics. In this work, we extend OPD to more complex agentic coding
+scenarios, where solving tasks requires long-horizon planning, iterative tool use, and sustained interaction
+with execution environments. We investigate whether OPD can effectively transfer capabilities from
+stronger teacher models to smaller coding agents under these more challenging settings.
+3 Preliminaries
+We consider SWE tasks as sequential decision-making problems in executable software environments. A
+task is specified by x = (I, R), comprising an issue I and a repository R. At turn t, st denotes the full
+state of environment ER, including the repository contents and execution context, which is only partially
+observable. The goal is to produce a patch to fix the issue.
+The agent policy  generates an assistant response at conditioned on the task prompt and the interaction
+history. Each response may contain reasoning, tool invocations, or a final answer. The environment
+executes the tool invocations in at against the current state st, returns an observation ot = ER(st, at) such
+as file contents or test logs, and transitions to st+1. The interaction terminates when the agent submits its
+result or exhausts a predefined interaction budget, yielding the trajectory  = (x, a0, o0, a1, o1, . . . , aT, oT).
+We allow ot to be empty when at contains no tool invocation. After termination, the resulting patch is
+applied to the initial repository and evaluated using the benchmark's required regression tests. A task is
+considered resolved only if all required tests pass. In on-policy distillation, a student generates trajectories
+and a frozen teacher provides next-token probabilities conditioned on the prefixes visited by the student.
+The student is then updated using discrepancies between the two models' predictions on these prefixes.
+Throughout this work, we sample only one single trajectory per training prompt x.
+4 SWE-OPD: On-Policy Distillation for SWE
+SWE-OPD follows standard multi-turn OPD, conditioning teacher supervision on the student's decisions
+and observations in executable repositories (Figure 1 Left). We define rollout collection (Section 4.1),
+frozen-teacher scoring (Section 4.2), and two objectives with different amounts of candidate-level teacher
+information (Section 4.3), then evaluate end-to-end issue resoution as shown in Figure 1 Middle.
+4
+                                                               SWE-OPD: On-Policy Distillation for Agentic Coding                                                                                                                                    Nov 16, 2026
+SWE Environment &                                                                    1) Online OPD (On-Policy Distillation)                                                                               2) Offline OPD (Offline Distillation)
+           Task
+                                                                                                    (Student & Teacher Deployed)                                                                                       (Faster, Lower Memory)                            : Teacher
+   GitHub / SWE Task                                           On-policy Rollouts (Parallel)
+                                                                                                                                                                                                                                                         : Student
+     Issue: Fix bug in                                         Rollout 1                                                                                        : Student        : Teacher
+     function `parse_config`
+     ...                                                       !!"        #!"   "!"       !""  #""   ... """  !#"  ##"          "#"                                                              (1) Offline Rollouts (once for the whole dataset)
+   Repository Context                                                                                                                            Distributions                                                   Rollout 1  ... ... !#"         ##"                 "#"
+      src/
+                                                               Rollout 2                             ... ""$                                                                                                     Rollout 2  ... ... !#$         ##$                 "#$
+          task_parser.py
+          ...                                                  !!$        #!$   "!$       !"$  #"$            !#$  ##$          "#$     Student                                                        Student              ... ... !#%         ##%                 "#%
+          utils.py                                                                                                                      (!")                                                             (!")
+      tests/                                                                                                                                                                                                     Rollout M
+          test_parser.py
+          ...                                                                                                                                   Update Student Policy (!")                      (2) Batch Teacher Labeling
+      requirements.txt                                                                                                                                                                           (no need to deploy student)
+                                                               Rollout N                                                                                                                                                                             Key Difference
+                                                                                                                                                                                                              %$ ... %$ ... %$
+                                                               !!%        #!%   "!%       !"%  #"%   ... ""%  !#%  ##%          "#%              KL divergences                                                                                      Rollout: once for
+                                                                                                                                                                                                                                                     all data
+                                                                                                                                                 Top-K KL loss
+                                                                                                                                                                                                 Teacher                                             No need to deploy
+                                   Observation                                                                                                                                     *&  -                  Compute teacher distribution for all       student during
+   Action                                                                                                                                     o,& -N. = , *&               -  log  '&  -         (!!)         states in the dataset in batch.
+                                (Exec Result / File Content /                                                                                             /1!"
+(Tools / Code Edit)                  Test Result / Lint ...)                                                                                                                                                                                         labeling
+                                                                          %$"%       ...       %$%$      ...       %$%#                                                                          (3) Offline Training                                Faster & lower
+                                                                                                                                                                                                                                                     memory
+                                                                                                                                                 Sample token loss                                              Minimize OPD Loss
+                                                                                                                                                                                                                    (Top-K KL loss
+Execution Environment                                          Teacher    Teacher forward on student-visited       state !#&    and     !& = sg log '& (& - log *& (& ,                                                                              May suffer from
+                                                                 (!!)         outputs token distribution "!#" =    #"  |!#& .                                                                                  / Sample token loss)                 policy drift
+                                          ...                                                                                                 o2'& (            =  -   *& (&    !&               Student  Update Student Policy (!")
+                                                                                                                                                                      *&)*+ (&                     (!")
+Read File            Edit File  Run bash
+s State (Repo + History + Env)                                 a Action                   o Observation             Teacher Token Distribution                            Read            Edit        Run bash             Observation          Test                    Test
+                                                                                                                                                                                                                                                        Failed                   Passed
+Figure 1: Study design of SWE-OPD. Left: the student interacts with an executable repository; tool
+observations enter the conditioning context, while only student-generated tokens receive supervision.
+Middle & Right: The two design axes we compare are the trajectory source (current student in SWE-OPD
+vs. initial student in Offline SWE-OPD) and the teacher information used per position (top-K candidates in
+the RKL loss vs. the sampled token in the ST loss objective).
+4.1 Rollout in Executable Repositories
+For each task x, the current student  generates a repository trajectory following Section 3. Its actions
+determine the visited states and observations in subsequent prefixes used for teacher scoring. To study
+vanilla OPD without additional optimization strategies, we retain all valid rollouts, including unresolved
+and budget-truncated episodes, and leave selective data curation to future work.
+4.2 Teacher Scoring on Student-Visited Prefixes
+The frozen teacher provides next-token probabilities on the prefixes visited by the student. Importantly,
+The teacher and student condition on the same observable prefix, comprising the issue description,
+previous responses, and tool outputs. For token-level supervision, we represent the responses and
+observations in  following x as a single token sequence y = (y1, . . . , yL) in interaction order. Let G()
+denote all positions corresponding to student-generated response tokens, and define the generation
+mask as mi = 1[i  G()]. At a generated position i within response at, the prefix (x, y<i) contains the
+task context, preceding responses and observations, and earlier tokens in the current response. Unless
+stated otherwise, the student and teacher share a tokenizer and token-ID mapping, with vocabulary V;
+Section 5.2 relaxes this assumption for offline ST training. We define their next-token probabilities on the
+shared prefix:
+                                                                               pi(v) = (v | x, y<i), qi(v) = T(v | x, y<i).                                                                                                                                                              (1)
+We apply token-level supervision at every student-generated position i  G(). Tool outputs, test
+logs, and retrieved repository contents remain part of the conditioning context but are excluded from
+the loss by the generation mask mi. Supervision is therefore dense across generated positions. For
+training with the top-K reverse KL loss, we retain teacher log-probabilities for the current student's K
+highest-probability candidates, rather than teacher scores over the full vocabulary:
+                                                                                                         VK(i) = TopK(pi, K) .                                                                                                                                                           (2)
+Retaining K teacher scores per generated position gives O(|G()|K) scores per trajectory, reducing storage
+and communication for coding histories that can exceed 128k tokens. The ST loss (Eq. 5) instead uses the
+teacher score of the generated token yi, even outside VK. Both variants supervise the same positions with
+different candidate-level information (Section 4.3).
+4.3 Student Optimization via Distillation
+Our goal is to align the student's next-token predictions with the teacher on student-visited prefixes. We
+consider the top-K reverse KL loss (RKL) and the sampled-token policy-gradient loss (ST). For a batch of
+B trajectories 1, . . . , B, the set GB = {(b, i) : 1  b  B, i  G(b)} collects all supervised positions. We
+                                                                                                                                     5
+                  SWE-OPD: On-Policy Distillation for Agentic Coding                                       Nov 16, 2026
+average the loss over these positions:
+                               LOPD=     1            b,i ,      {RKL, ST}.                                        (3)
+                                        |GB|
+                                              (b,i)GB
+We instantiate b,i with either the RKL or ST loss below, omitting the batch index b for clarity.
+Top-K reverse-KL loss. On the current student's top-K support VK(i), we follow the protocol of Li et al.
+(2026) and normalize student weights as pi(v) = pi(v)/Zip for v  VK(i), where Zip = vVK(i) sg[pi(v)] (sg
+denotes the stop-gradient operation). The token-level loss is
+                                         Ri KL=          pi(v) log  pi(v)    .                                    (4)
+                                                                     qi(v)
+                                                 vVK(i)
+This is a surrogate for full-vocabulary reverse KL: the log-ratio uses the original probabilities, while the
+student weights are normalized over the selected support. The support and its normalization constant
+are recomputed at each update and held fixed during differentiation; gradients flow through both pi(v)
+and log pi(v). The objective is motivated by the mode-seeking intuition of reverse KL: encouraging the
+student to concentrate probability on continuations favored by the teacher (Gu et al., 2024). A candidate
+contributes a large positive loss when the student assigns it substantial probability but the teacher assigns
+it much lower probability. Restricting the sum to the student's top-K candidates focuses this penalty on
+continuations the student is most likely to generate. This motivates its use in long-horizon coding, where
+an erroneous early action can alter the repository state and affect subsequent decisions. 2
+Sampled-token loss. The ST loss uses the teacherstudent log-probability ratio at the sampled token
+as a token-level advantage, following Ma et al. (2026) and Li et al. (2026). Let poi ld(v) = old (v | x, y<i)
+denote the frozen student policy used to collect the rollout. For yi  poi ld, we define
+                  Ai = sg[log qi(yi) - log pi(yi)] ,                 Si T  =     -   pi(yi)     Ai.                (5)
+                                                                                    poi ld(yi)
+The advantage is recomputed using the current student and held fixed during differentiation. It encour-
+ages increasing pi(yi) when qi(yi) > pi(yi), and decreasing it when the inequality is reversed. The token
+is sampled from the rollout policy; this objective is therefore distinct from setting K = 1 in Eq. 4. It
+requires only the teacher log-probability log qi(yi) at each generated position and estimates the gradient
+using a single Monte Carlo sample.
+4.4 Capability Transfer to Coding Agents
+Table 1: Results after training on 5K ScaleSWE queries. Avg@4 is the mean resolve rate (%) over four inde-
+pendent runs on SWE-bench Verified (Jimenez et al., 2024), Pro (Deng et al., 2025), and Multilingual (Zan
+et al., 2025).  is the change from the student baseline in percentage points; bold marks the best score per
+benchmark. Subsequent benchmark tables use these conventions within each studentteacher pair.3
+Method                                        Verified                              Pro              Multilingual
+                                        Score                        Score                           Score  
+Student: Qwen3.5-9B Teacher: Qwen3.6-27B
+Student baseline                        57.9                         35.9                            43.0
+Teacher Rollout Distillation            54.8             -3.1        34.5                -1.4        40.5   -2.5
+                                                         +1.3
+RL (UniAgent (Ding et al., 2026))       59.2             +2.6                                       
+                                                         +3.8
+SWE-OPD (RKL)                           60.5                         39.4                +3.5        45.8   +2.8
+SWE-OPD (ST)                            61.7                         37.9                +2.0        45.2   +2.2
+Does teacher supervision on student-visited prefixes transfer coding capability? Table 1 reports results
+for Qwen3.5-9B trained with supervision from Qwen3.6-27B on 5K ScaleSWE training queries (Zhao et al.,
+    2We also consider the forward-KL loss Fi KL = Evqi [log(qi(v)/pi(v))] in our preliminary experiments. Its
+performance is inferior to that of the RKL loss, so we mainly focus on the latter.
+    3The experimental setup, training configurations, and agent scaffold are detailed in Appendix A.
+                                                         6
+                  SWE-OPD: On-Policy Distillation for Agentic Coding                                    Nov 16, 2026
+2026a) 4. We hold the training queries, agent scaffold, and rollout budget fixed while comparing three
+training configurations: SFT on teacher rollouts (Teacher Rollout Distillation), OPD with the RKL objective,
+and OPD with the ST objective. Teacher Rollout Distillation retains unresolved and truncated teacher
+episodes without reward filtering, matching the trajectory-retention policy of SWE-OPD (Section 4.1).
+Both OPD objectives improve the student baseline on all three benchmarks: RKL gains 2.6%, 3.5%, and
+2.8% on Verified, Pro, and Multilingual, respectively, while ST gains 3.8%, 2.0%, and 2.2%. Teacher
+Rollout Distillation does not improve the student and degrades it on all three benchmarks (-3.1%, -1.4%,
+and -2.5%). Under this shared trajectory-retention policy, the comparison examines differences in both
+the source and form of supervision: teacher-generated tokens on teacher-visited prefixes versus teacher
+scores on student-visited prefixes--rather than the effect of data curation. The degradation is consistent
+with distribution shift: fine-tuning on teacher-visited prefixes may distort an instruction-tuned student's
+distribution more than dense supervision on its own prefixes. Rejection-sampling SFT on resolved teacher
+trajectories would provide a stronger off-policy baseline and likely recover part of the gap; we leave
+this comparison to future work. Our results therefore support OPD over off-policy distillation under
+matched, unfiltered data, without establishing superiority over the available SFT pipeline.
+Do the gains persist with another training source and a larger student? We repeat the comparison
+on approximately 4K internal training tasks (Guo et al., 2026) and report both studentteacher pairs in
+Table 2. For Qwen3.5-9B, RKL again improves all three benchmarks, while ST improves Verified and
+Pro with little change on Multilingual. For the 106B-parameter GLM-4.5-Air student, ST improves all
+three benchmarks, especially with a 3.4% gain on Multilingual. Within the studied budgets, these results
+indicate that OPD can further improve a large instruction-tuned coding agent, and that the choice of
+objective matters: RKL training collapses for GLM despite its gains for Qwen, which we examine in
+Section 6.
+Table 2: Results on the internal dataset. We evaluate SWE-OPD with Qwen3.5-9B and GLM-4.5-Air as
+students, supervised by Qwen3.6-27B and GLM-5.2, respectively.
+Method                   Verified                             Pro                                Multilingual
+                                                   Score
+                  Score                                                                          Score         
+Student: Qwen3.5-9B Teacher: Qwen3.6-27B                               +2.5
+                                                                       +2.8
+Student baseline  57.9                             35.9                                          43.0
+                                                                       +1.3
+SWE-OPD (RKL)     61.6                    +3.7     38.4                                          44.3   +1.3
+SWE-OPD (ST)      61.3                    +3.4     38.7                                          43.1   +0.1
+Student: GLM-4.5-Air Teacher: GLM-5.2
+Student baseline  59.9                             35.8                                          41.6
+SWE-OPD (ST)      60.4                    +0.5     37.1                                          45.0   +3.4
+ RKL training on GLM collapses with severe repetition; see Section 6.
+4.5 Top-K Selection and Support Analysis
+How large must the top-K be? We sweep K  {128, 256, 512, 1024} for
+one epoch on ScaleSWE, distilling Qwen3.5-9B from Qwen3.6-27B with           Verified Pro Multilingual
+the RKL loss. Gains over the student baseline persist across all tested
+                                                                             Improvement (%)
+support sizes and all three benchmarks, with no consistent benefit                            4
+from increasing K (Figure 2). Loss trajectories are similar across K                          3
+and plateau around optimizer step 20, with a comparable trend on                              2
+internal data (Figure 3(a)). To balance performance and the storage and
+                                                                                              1
+communication burden, we therefore use K = 128 by default for this
+pair.                                                                                         0
+Does a compact support lose teacher information? For the K = 128                                 128 256 512 1024
+ScaleSWE run, we examine the top-n token subsets selected by the
+                                                                                                      Support size K
+student, where n  {4, 8, 64, 128} (Figure 3(c,d)). Averaged over steps    Figure 2: Top-K ablation. Gains in
+                                                                          percentage points.
+190199, the student's top-4, top-64, and top-128 capture 98.4%, 99.95%,
+and 99.97% of the teacher probability mass, respectively; all coverage
+numbers in this paper are teacher mass measured on student-selected
+supports, not student mass. Yet teacherstudent top-128 overlap aver-
+ages only 62.1% over the same interval (Figure 3(d)). This overlap increases modestly early in training
+    4We use instruct models as companies increasingly release fewer base models, though the method also applies to
+base models. Results may differ from official reports because detailed evaluation settings, including harnesses and
+scaffolds, are unavailable.
+                                                7
+                                SWE-OPD: On-Policy Distillation for Agentic Coding                             Nov 16, 2026
+and then plateaus. For n  {4, 8, 64}, overlap is computed using teacher rankings restricted to the top-128
+candidates selected by the student; for n = 128, teacher rankings span the full vocabulary. Teacher
+candidates outside the student-selected support thus carry little probability mass on average. Incomplete
+token-set overlap need not imply substantial loss of teacher probability mass, so overlap and coverage
+should be treated as distinct quantities. Together with the benchmark gains, these diagnostics suggest
+that compact student-selected candidate sets can support effective distillation in the evaluated setting.
+     K = 128, internal data K = 128 K = 256 K = 512 K = 1024 n = 4 n = 8 n = 64 n = 128
+0.25                               65                         100                                  75
+                                   60
+0.15                               55                               99                             70
+0.10
+                                       0 20 40 60                   98                             65
+0.06                                     (b) Overlap (%)            97                             60
+       0
+              20 40 60                                                  0       100          200       0       100        200
+             (a) RKL loss                                             (c) Teacher mass (%)                (d) Overlap (%)
+Figure 3: Top-K selection and nested support diagnostics. Qwen3.5-9B distilled from Qwen3.6-27B: (a,b)
+support-size sweep; (c,d) nested readouts for the K = 128 ScaleSWE run. All horizontal axes show training steps. In
+(b), mean overlap over steps 6271 is 62.5% at K = 128 and 55.0% at K = 1024.
+5 Offline SWE-OPD
+Online SWE-OPD updates both the student parameters and the interaction histories used for subsequent
+supervision. Inspired by Lightning OPD (Wu et al., 2026), Offline SWE-OPD freezes the latter by
+collecting trajectories from the initial student before optimization, and by scoring them with the teacher
+once (Figure 1 Right). This design eliminates repeated teacher scoring to decouple student-teacher
+interaction. However, this also introduces a mismatch between the evolving student and the fixed
+training histories. We therefore treat offline training as an approximation to be evaluated.
+5.1 Offline Supervision Construction
+We collect trajectories over the training set using the fixed initial policy 0 , following the repository
+interaction process in Section 4.1. For each trajectory, we save the task identifier, token sequence y, and

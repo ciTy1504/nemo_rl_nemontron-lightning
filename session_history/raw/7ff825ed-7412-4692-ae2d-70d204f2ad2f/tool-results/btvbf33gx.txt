@@ -1,0 +1,581 @@
+Mohit Shridhar, Xingdi Yuan, Marc-Alexandre Côté, Yonatan Bisk, Adam Trischler, and Matthew
+   Hausknecht. Alfworld: Aligning text and embodied environments for interactive learning. arXiv
+   preprint arXiv:2010.03768, 2020.
+Mingyang Song and Mao Zheng. A survey of on-policy distillation for large language models. arXiv
+   preprint arXiv:2604.00626, 2026.
+Hui-Ze Tan, Xiao-Wen Yang, Hao Chen, Jie-Jing Shao, Yi Wen, Yuteng Shen, Weihong Luo, Xiku Du,
+   Lan-Zhe Guo, and Yu-Feng Li. Hindsight credit assignment for long-horizon llm agents. arXiv preprint
+   arXiv:2603.08754, 2026a.
+Qitai Tan, Zefang Zong, Yang Li, and Peng Chen. Atod: Annealed turn-aware on-policy distillation for
+   multi-turn autonomous agents. arXiv preprint arXiv:2606.27814, 2026b.
+Arun James Thirunavukarasu, Darren Shu Jeng Ting, Kabilan Elangovan, Laura Gutierrez, Ting Fang Tan,
+   and Daniel Shu Wei Ting. Large language models in medicine. Nature medicine, 29(8):1930­1940, 2023.
+Yang Tian, Rui Wang, Xumeng Wen, Junjie Li, Shizhao Sun, Lei Song, Jiang Bian, and Bo Zhao. Pbsd:
+   Privileged bayesian self-distillation for long-horizon credit assignment. arXiv preprint arXiv:2606.09348,
+   2026.
+Songjun Tu, Chengdong Xu, Qichao Zhang, Yiwen Ma, Yaocheng Zhang, Linjing Li, Dong Li, Xiangyuan
+   Lan, and Dongbin Zhao. Ucob: Learning to utilize and evolve agentic skills via credit-aware on-policy
+   bidirectional self-distillation. arXiv preprint arXiv:2606.29502, 2026.
+Hao Wang, Guozhi Wang, Han Xiao, Yufeng Zhou, Yue Pan, Jichao Wang, Ke Xu, Yafei Wen, Xiaohu
+   Ruan, Xiaoxin Chen, et al. Skill-sd: Skill-conditioned self-distillation for multi-turn llm agents. arXiv
+   preprint arXiv:2604.10674, 2026a.
+Jiaqi Wang, Wenhao Zhang, Weijie Shi, Yaliang Li, and James Cheng. Tcod: Exploring temporal curriculum
+   in on-policy distillation for multi-turn autonomous agents. arXiv preprint arXiv:2604.24005, 2026b.
+Zi-Han Wang, Zhengxi Lu, Zhiyuan Yao, Jinyang Wu, Jie Wu, Zhengzhou Cai, Yueqing Sun, Ziang Ye,
+   Linji Hao, Qi Gu, et al. Agentopsd: Recursive self-distillation for agentic reinforcement learning. arXiv
+   preprint arXiv:2608.05987, 2026c.
+Jinyang Wu, Shuo Yang, Zhengxi Lu, Fan Zhang, Yuhao Shen, Lang Feng, Haoran Luo, Zheng Lian,
+   Shuai Zhang, Zhengqi Wen, et al. Seed: Self-evolving on-policy distillation for agentic reinforcement
+   learning. arXiv preprint arXiv:2607.14777, 2026.
+Weikai Xu, Chengrui Huang, Shen Gao, and Shuo Shang. Llm-based agents for tool learning: A survey:
+  W. xu et al. Data Science and Engineering, 10(4):533­563, 2025.
+Wenkai Yang, Weijie Liu, Ruobing Xie, Kai Yang, Saiyong Yang, and Yankai Lin. Learning beyond teacher:
+   Generalized on-policy distillation with reward extrapolation. arXiv preprint arXiv:2602.12125, 2026a.
+Zhicheng Yang, Zhijiang Guo, Yifan Song, Minrui Xu, Yongxin Wang, Yiwei Wang, Xiaodan Liang, and
+  Jing Tang. Prune-opd: Efficient and reliable on-policy distillation for long-horizon reasoning. arXiv
+   preprint arXiv:2605.07804, 2026b.
+Shunyu Yao, Howard Chen, John Yang, and Karthik Narasimhan. Webshop: Towards scalable real-world
+  web interaction with grounded language agents. Advances in Neural Information Processing Systems, 35:
+   20744­20757, 2022.
+                                                                   11
+Junjie Ye, Zhengyin Du, Xuesong Yao, Weijian Lin, Yufei Xu, Zehui Chen, Zaiyuan Wang, Sining Zhu,
+   Zhiheng Xi, Siyu Yuan, et al. Toolhop: A query-driven benchmark for evaluating large language models
+   in multi-hop tool use. In Proceedings of the 63rd Annual Meeting of the Association for Computational
+  Linguistics (Volume 1: Long Papers), pp. 2995­3021, 2025.
+Junjie Ye, Changhao Jiang, Zhengyin Du, Yufei Xu, Xuesong Yao, Zhiheng Xi, Xiaoran Fan, Qi Zhang, Tao
+   Gui, Xuan-Jing Huang, et al. Feedback-driven tool-use improvements in large language models via
+   automated build environments. In Findings of the Association for Computational Linguistics: ACL 2026, pp.
+   2293­2323, 2026.
+Woongyeng Yeo, Yumin Choi, Taekyung Ki, and Sung Ju Hwang. Hint-sd: Targeted hindsight self-
+   distillation for long-horizon agents. arXiv preprint arXiv:2605.17873, 2026.
+Siyan Zhao, Zhihui Xie, Mengchen Liu, Jing Huang, Guan Pang, Feiyu Chen, and Aditya Grover. Self-
+   distilled reasoner: On-policy self-distillation for large language models. arXiv preprint arXiv:2601.18734,
+   2026a.
+Wayne Xin Zhao, Kun Zhou, Junyi Li, Tianyi Tang, Zican Dong, Yupeng Hou, Beichen Zhang, Yingqian
+   Min, Junjie Zhang, Peiyu Liu, et al. A survey of large language models. Frontiers of Computer Science, 20
+  (12):2012627, 2026b.
+Qiyong Zhong, Mao Zheng, Mingyang Song, Xin Lin, Jie Sun, Houcheng Jiang, Xiang Wang, and
+  Junfeng Fang. Sod: Step-wise on-policy distillation for small language model agents. arXiv preprint
+   arXiv:2605.07725, 2026.
+Yuhang Zhou, Kai Zheng, Haoling Li, Dengyun Peng, Can Xu, and Jingjing Chen. Turnopd: Making on-
+  policy distillation turn-aware for efficient long-horizon agent training. arXiv preprint arXiv:2607.05804,
+   2026.
+                                                                   12
+Appendix
+                                   Contents
+Appendix                                        13
+A Benchmarks                                    14
+B Baselines                                     14
+B.1 Outcome RL and General (Self-) Distillation . . . . . . . . . . . . . . . . . . . . . . . . . . . 14
+B.2 Skill-Conditioned Self-Distillation . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 15
+C Implementation Details                        15
+D Computational Overhead Analysis               16
+E Algorithm                                     17
+F Trajectory Examples and Skill Generation      17
+G Prompts Used for Training                     18
+G.1 Environment Interaction Prompts . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 19
+G.2 Outcome-Conditioned Hindsight Skill Induction . . . . . . . . . . . . . . . . . . . . . . . . 20
+G.3 Skill-Conditioned Teacher Prompt . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 21
+H Empirical Study: Detailed Setup               22
+I Evaluation metrics                            22
+J Evaluation metrics                            22
+                                            13
+A Benchmarks
+· ALFWorld is an interactive benchmark that aligns abstract textual reasoning with concrete embodied
+   environments, requiring agents to translate high-level text policies into multi-step navigation and object
+   manipulation actions in simulated household settings, thereby evaluating cross-modal grounding and
+   long-horizon planning.
+· SearchQA is a large-scale open-domain question answering dataset comprising over 140,000 question-
+   answer pairs augmented with real-world search engine contexts, designed to assess model robustness
+   in precise machine reading comprehension and information extraction amidst highly redundant and
+   noisy retrieved snippets.
+· WebShop provides a simulated e-commerce environment grounded in real-world web interactions,
+   featuring over 1.18 million real products and 12,000+ crowdsourced natural language instructions.
+   It requires agents to perform sequential decision-making to search, filter, and purchase target items,
+   systematically evaluating compositional instruction understanding, dynamic query reformulation,
+   and long-horizon multi-step interaction.
+· FTRL is a foundational evaluation dataset focused on tool-use capabilities, comprising over 2,000
+   automatically constructed tool interaction scenarios with verifiable execution environments. It typically
+   serves as a basis for in-domain training and evaluation, aiming to systematically measure a model's
+   tool-calling accuracy and sequential decision-making efficacy within standardized environments.
+· BFCL (Berkeley Function Calling Leaderboard), proposed by Patil et al., is a comprehensive function-
+   calling evaluation benchmark. Its core dataset encompasses thousands of question-function-answer
+   pairs spanning multiple programming languages and interfaces (e.g., Python, Java, JavaScript, and
+   REST APIs). Through iterative updates, BFCL has expanded to include complex test cases involving
+   multi-turn dialogues, multi-step dependencies, parallel function calls, and real-time dynamic sce-
+   narios, primarily assessing a model's instruction-following capability and dynamic decision-making
+   robustness in real-world API interactions.
+· ToolHop is a query-driven benchmark specifically designed to evaluate the multi-hop tool use capabil-
+   ities of large language models. The dataset consists of 995 complex user queries and 3,912 associated
+   locally executable tools. By constructing toolchains with strong interdependencies, it rigorously
+   examines a model's comprehensive proficiency in long-horizon logical reasoning, dynamic query
+   reformulation, and multi-step tool orchestration.
+B Baselines
+B.1 Outcome RL and General (Self-) Distillation
+· GRPO (Guo et al., 2025) is a reinforcement learning method that eliminates the need for an explicit
+   value model. It samples multiple responses for the same input and estimates advantages based on
+   their relative rewards within the group. Its supervision mainly comes from the final task outcome,
+   such that all decisions along a trajectory typically share the same outcome-level reward.
+· ToolRL (Qian et al., 2026) is a reinforcement learning framework designed for tool-use tasks. It trains
+   tool-using agents with reward signals associated with task outcomes and tool execution, aiming to
+   improve tool selection and invocation capabilities in complex and unseen tool-use scenarios.
+· MatchTIR (Qu et al., 2026a) addresses the coarse-grained credit assignment problem of trajectory-
+   level rewards in multi-turn tool-integrated reasoning. It matches generated tool-use trajectories with
+   reference trajectories via bipartite matching to construct turn-level rewards, and combines trajectory-
+   level and turn-level advantages for more fine-grained policy optimization.
+· OPD lets the student model generate trajectories under its current policy and queries a teacher model
+   to provide token-level distribution supervision on states visited by the student. Compared with offline
+   distillation, OPD reduces the train­test distribution mismatch by directly training on the student's
+   on-policy state distribution.
+· TCOD (Wang et al., 2026b) focuses on trajectory-level KL instability caused by error accumulation in
+   multi-turn on-policy distillation. It adopts a temporal curriculum that gradually increases the interac-
+   tion horizon from short trajectories to full-length trajectories, enabling the student to progressively
+   acquire long-horizon interaction capabilities while improving training stability.
+· OPSD (Zhao et al., 2026a) is an on-policy self-distillation approach that removes the dependence on
+   a separate large teacher model. The same model acts as both student and teacher under different
+   contextual conditions: the student generates on-policy trajectories, while a privileged teacher view
+   with additional task information provides token-level supervision.
+                                                                   14
+Cost to reach F1 = 21%          24
+   (GPU-hours)
+                                22                               40  Generation                                                                                                                          643
+                                             Validation F1 score (%)
+                                                                                       GPU-s / rollout80Supervision construction                         600
+                                                                                                                                  Time / 106 tokens (s)60572030Policy update
+                                                                     Other                                                                               400           356
+40                              18                               20
+20 20          18                    GRPO      TurnSight         10                                                                                      200 151  177
+       13                       16
+0GRPOMatchTIRTurnSight ToolOPD       MatchTIR  ToolOPD           0GRPOMatchTIRTurnSightToolOPD                                                           0GRPOMatchTITRurnSightToolOPD
+                                140  100       200          300
+                                     Training cost (GPU-h)
+(a) Cost to reach F1 21%.       (b) F1 versus GPU hours. (c) Rollout cost breakdown. (d) Time per million tokens.
+                                Figure 7: Computational overhead analysis on FTRL.
+· ATOD Tan et al. (2026b) is a turn-aware on-policy distillation method for long-horizon multi-turn
+   agents. It combines OPD with GRPO through an annealed training scheme and dynamically adjusts the
+   distillation strength at each turn according to teacher­student disagreement and uncertainty, thereby
+   allocating stronger supervision to interaction steps that remain difficult for the student.
+· TurnSight (Qu et al., 2026b) introduces turn-level hindsight self-distillation for tool-integrated reason-
+   ing. It constructs a hindsight teacher using tool execution outcomes and measures teacher­student
+   distribution discrepancies at individual turns. Multi-step lookahead and group-wise normalization are
+   further used to assign differentiated supervision weights across tool-interaction turns.
+B.2 Skill-Conditioned Self-Distillation
+· Skill-SD (Wang et al., 2026a) is a skill-conditioned self-distillation framework for multi-turn LLM
+   agents. It summarizes completed agent trajectories into compact natural-language skills describing
+   successful behaviors, common mistakes, and reusable workflows, and uses these skills as dynamic
+   privileged information for the teacher branch. The student is then trained to internalize such skill
+   guidance through on-policy distillation, together with an importance-weighted reverse-KL objective
+   and dynamic teacher synchronization for stable training.
+· SDAR (Lu et al., 2026) integrates on-policy self-distillation into agentic reinforcement learning as a
+   gated auxiliary objective, while retaining RL as the primary optimization signal. It derives token-level
+   teacher­student discrepancy signals and maps them into adaptive gates, strengthening distillation on
+   teacher-endorsed tokens while attenuating unreliable negative guidance, thereby improving training
+   stability in long-horizon multi-turn tasks.
+· AgentOPSD Wang et al. (2026c) introduces recursive self-distillation for fine-grained credit assign-
+   ment in long-horizon agentic reinforcement learning. It aggregates token-level teacher­student log-
+   probability gaps into turn-level evidence and recursively updates a Bayesian belief state across interac-
+   tion turns, using the resulting belief revisions to estimate the importance of individual decisions and
+   reweight policy optimization without introducing an additional critic or extra rollouts.
+C Implementation Details
+For the long-horizon tasks reported in Table 1, we use GRPO as the base policy optimization algorithm
+and jointly optimize it with the ToolOPD auxiliary objective. ToolOPD operates exclusively on tool-action
+tokens. For each completed trajectory, the teacher generates an outcome-conditioned hindsight skill,
+whose effect on the teacher's action probabilities is converted into fine-grained credit for reweighting
+the distillation loss. We set the hindsight scaling factor to h = 5.0 and the replay calibration factor to
+ = 1.0, while linearly increasing the evidence weight e from 0.2 to 0.5 during training. The ToolOPD
+loss coefficient OPD is selected from 0.001 to 0.01 according to the task and student model size, and the
+log-probability ratio is clipped at 5.0 for training stability.
+We use Qwen3-0.6B or Qwen3-1.7B as the student policy and a GRPO-trained Qwen3-4B as the frozen
+teacher. The same teacher performs both hindsight skill induction and action-level supervision, avoiding
+the need for an additional skill-generation model or external API. During training, four GPUs are
+allocated to the student policy and four to the independent teacher pool. The environment-specific
+training configurations are summarized in Table 4.
+For tool-use benchmark, we augment vanilla GRPO with a ToolOPD auxiliary loss applied only to
+tool-action tokens. We use Qwen3-0.6B as the student and a GRPO-trained Qwen3-4B as the frozen
+teacher. We set h = 10.0,  = 1.0, OPD = 0.03, and e = 0, while clipping the teacher­student log-ratio
+at 3.0. Training uses eight rollouts per prompt, a batch size of 32, and a learning rate of 2 × 10-7.
+                                                            15
+Table 4: Core ToolOPD training configurations across the three tool-use benchmarks.
+Hyperparameter                ALFWorld    WebShop     SearchQA
+Training steps                    150         150         150
+Training batch size                16          16         128
+Rollout group size G                8          8
+Maximum prompt length             2048       4096           8
+Maximum response length           512         512         4096
+Maximum interaction turns          50          15         512
+Train/validation temperature   1.0 / 0.4   1.0 / 0.4
+GPUs (student / teacher)          4/4        4/4            4
+Rollout tensor-parallel size        2          2       1.0 / 0.4
+                                                         4/4
+                                                            2
+Table 5: Core training hyperparameters for ToolOPD on the tool-use benchmarks.
+Hyperparameter                                  Value
+Student model                     Qwen3-0.6B / Qwen3-1.7B
+Teacher model                     GRPO-trained Qwen3-4B
+Policy optimization algorithm
+Group size G (rollouts per task)          Vanilla GRPO
+Training batch size                                8
+PPO mini-batch size                               32
+Optimization epochs per batch                     32
+Learning rate                                      1
+Training temperature
+Maximum prompt length                        2 × 10-7
+Maximum response length                           1.0
+Maximum tokens per GPU
+Tensor parallel size                       10,000 tokens
+KL-loss coefficient                        13,000 tokens
+Entropy coefficient
+                                               23,000
+Hindsight scaling factor h                         1
+Replay calibration factor                         0.0
+Evidence weight e                                 0.0
+ToolOPD loss coefficient OPD
+Maximum log-ratio threshold                      10.0
+Hindsight generation length                       1.0
+Teacher maximum prompt length                     0.0
+Hindsight maximum prompt length                  0.03
+ToolOPD supervision scope                         3.0
+                                             96 tokens
+                                           14,000 tokens
+                                           14,000 tokens
+                                    Tool-action tokens only
+D Computational Overhead Analysis
+To quantify the additional computational cost of ToolOPD, we use a matched eight-GPU setup on FTRL
+and exclude evaluation and checkpointing time from all measurements. As shown in Fig. 7(d), ToolOPD
+does not improve raw training throughput: it requires 643 seconds per million training tokens, compared
+with 151, 177, and 356 seconds for GRPO, MatchTIR, and TurnSight, respectively. The per-rollout cost
+breakdown in Fig. 7(c) further shows that ToolOPD is dominated by rollout generation (22.5 GPU-s)
+and outcome-aware supervision construction (8.8 GPU-s), whereas policy updates account for only a
+small fraction of the total cost (2.1 GPU-s). These results indicate that the additional overhead primarily
+arises from teacher-driven hindsight skill inference and action-level supervision construction, rather than
+standard policy optimization.
+Despite this overhead, the performance­cost curve in Fig. 7(b) reveals a favorable optimization trade-off
+in some regimes. In particular, Fig. 7(a) shows that ToolOPD reaches an F1 score of 21% after 18.2 GPU-
+hours, requiring less computation than GRPO (19.5 GPU-hours) and substantially less than TurnSight
+(57.0 GPU-hours), although it remains more expensive than MatchTIR (12.5 GPU-hours). Therefore,
+ToolOPD should not be viewed as a method for improving raw computational efficiency; instead, it
+trades additional computation for more targeted credit assignment, allowing it to reach a comparable
+performance level with lower cost than TurnSight.
+                              16
+E Algorithm
+Algorithm 1 Outcome-Aware On-Policy Distillation for ToolOPD
+Input: Student policy , old policy old , frozen teacher , group size G, sensitivity h, distillation
+     coefficient OPD, log-ratio bound c
+Output: Optimized student policy 
+ 1: for each training step do
+2: Sample G trajectories {i, Ri, yi}iG=1  old for each task
+3: GRPO advantage: normalize rewards within each trajectory group,
+               Ri  -  1  Gj=1  Rj
+                      G
+4:   Ai
+               std({Rj}Gj=1) + 
+5: Hindsight skill induction: for each trajectory i,
+     zi  G(i, yi)
+6:
+7: Outcome-asymmetric credit assignment: for each decision turn (i, t),
+     Compute teacher probabilities q0(· | si,t) and qzi (· | si,t)
+8:
+9:   i,t,k  log qzi (ai,t,k | si,t) - log q0(ai,t,k | si,t)
+10:  ci,t,k  mi,t,k[2(h(2yi - 1)i,t,k) - 1]+
+11:  Hi,t            k ci,t,k
+               max(1, k mi,t,k)
+12: Action-level on-policy distillation:
+     i,t,k  log qzi (ai,t,k | si,t) - log  (ai,t,k | si,t)
+13:
+14:  ri,t,k  exp(clip(i,t,k, -c, c))
+15:  LToolOPD          1  i,t,k mi,t,k Hi,t (ri,t,k log ri,t,k - ri,t,k + 1)
+                      NA
+16: GRPO policy loss:
+17:  LGRPO  -Ei,t,k[min(i,t,k Ai, clip(i,t,k, 1 - l, 1 + h)Ai)]
+18:  where i,t,k =  (ai,t,k | si,t)/old (ai,t,k | si,t)
+19: Joint policy update:
+20:  Ltotal  LGRPO + OPDLToolOPD
+21:     -  Ltotal
+22: end for
+23: return 
+F Trajectory Examples and Skill Generation
+We present representative trajectories from ALFWorld and FTRL to illustrate how ToolOPD induces
+reusable hindsight skills from completed interactions. We retain all outcome-critical tool actions while
+omitting repetitive reasoning and redundant observations using [. . .].
+   Case 1: Long-Horizon Interaction in ALFWorld
+   Task. Put a clean cup in the microwave.
+   Trajectory.
+   Agent ­ Step 1: go to microwave 1
+   Environment ­ Step 1: The agent arrives at microwave 1, which is closed.
+   Agent ­ Step 2: open microwave 1
+   Environment ­ Step 2: The microwave is open and contains cup 1.
+   Agent and Environment ­ Steps 3­11: The agent repeatedly examines the microwave and checks
+   its inventory, while the cup remains inside the microwave. [. . .]
+   Agent ­ Step 12: take cup 1 from microwave 1
+   Environment ­ Step 12: The agent successfully picks up cup 1.
+   Agent ­ Step 13: examine cup 1
+   Environment ­ Step 13: The cup is empty, but its required clean state has not yet been established.
+   Agent and Environment ­ Steps 14­18: The agent performs several redundant examinations and
+   location transitions that do not change the task state. [. . .]
+                                              17
+   Agent ­ Steps 19­20:
+   go to sinkbasin 1
+   clean cup 1 with sinkbasin 1
+   Environment ­ Step 20: The cup is successfully cleaned.
+   Agent ­ Steps 21­24:
+   go to microwave 1
+   examine cup 1
+   examine microwave 1
+   move cup 1 to microwave 1
+   Environment ­ Step 24: The clean cup is placed in the microwave, completing the task.
+   Outcome. Success.
+   Generated Hindsight Skill. Verify and clean objects before placing them in appliances.
+Although the trajectory contains numerous examinations and unnecessary transitions, its success is
+primarily determined by the pivotal action sequence take  clean  place. ToolOPD therefore extracts
+an outcome-grounded skill from the noisy trajectory and concentrates supervision on actions that causally
+change the task state.
+   Case 2: Multi-Step Tool Reasoning on FTRL
+   Task. What is the result of subtracting 8 from the reverse of the birth year of the star of Lady in a
+   Cage?
+   Trajectory.
+   Agent ­ Step 1: The agent identifies the main star of the target film:
+   movie_star_finder(
+      movie_title="Lady in a Cage",
+      role_type="main_star")
+   Environment ­ Step 1: The tool returns Olivia de Havilland.
+   Agent ­ Step 2: The agent retrieves the birth year of the identified person:
+   biographical_info_retriever(
+      name="Olivia de Havilland",
+      information_type="birth_year")
+   Environment ­ Step 2: The tool returns 1916.
+   Agent ­ Step 3: The agent reverses 1916 to obtain 6191 and performs the required subtraction:
+   advanced_arithmetic_calculator(
+      operation="subtract",
+      operands=[6191, 8])
+   Environment ­ Step 3: The tool returns 6183.
+   Agent ­ Final Answer: <answer>6183</answer>
+   Outcome. Correct answer.
+   Generated Hindsight Skill. Resolve entities before computation: retrieve each dependent entity
+   and numerical attribute with tools, and then apply the requested transformations in their specified
+   order.
+The FTRL trajectory forms a clear dependency chain: identifying the target person and retrieving the
+corresponding birth year are necessary prerequisites for the final numerical operation. Conditioned on
+the successful outcome, ToolOPD preserves supervision along this reasoning chain and emphasizes the
+tool calls that establish essential intermediate variables. Together, the two cases show that ToolOPD
+induces transferable skills and assigns credit to outcome-relevant decisions across embodied interaction
+and multi-step tool reasoning.
+G Prompts Used for Training
+We report the prompts used to collect on-policy trajectories and construct ToolOPD supervision. For
+environment interaction, each prompt specifies the task, recent interaction history, current observation,
+admissible actions or tools, and the required response format. For ToolOPD, the completed trajectory
+and its outcome are additionally provided to the teacher for hindsight skill induction. The generated
+                                                                   18
+skill is subsequently inserted into the teacher context when computing action-level distillation targets.
+Placeholders enclosed in braces are instantiated online.
+G.1 Environment Interaction Prompts
+G.1.1 ALFWorld
+ ALFWorld Interaction Prompt
+  You are an expert agent operating in the ALFRED Embodied Environment.
+  Your task is to:
+  {TASK_DESCRIPTION}
+  Prior to this step, you have already taken {STEP_COUNT} step(s).
+  Below are the most recent {HISTORY_LENGTH} observations and
+  the corresponding actions you took:
+  {ACTION_HISTORY}
+  You are now at step {CURRENT_STEP}.
+  Your current observation is:
+  {CURRENT_OBSERVATION}
+  Your admissible actions in the current situation are:
+  [{ADMISSIBLE_ACTIONS}]
+  Now it is your turn to take one action. First reason step by step
+  about the current situation. The reasoning must be enclosed within
+  <think> and </think> tags and contain at most two sentences.
+  Then select exactly one admissible action and present it within
+  <action> and </action> tags. Output one action only and then stop.
+For the first interaction step, the history block is omitted because no previous observation­action pair is
+available.
+G.1.2 WebShop
+ WebShop Interaction Prompt
+  You are an expert autonomous agent operating in the WebShop
+  e-commerce environment.
+  Your task is to:
+  {TASK_DESCRIPTION}
+  Prior to this step, you have already taken {STEP_COUNT} step(s).
+  Below are the most recent {HISTORY_LENGTH} observations and
+  the corresponding actions you took:
+  {ACTION_HISTORY}
+  You are now at step {CURRENT_STEP}.
+  Your current observation is:
+  {CURRENT_OBSERVATION}
+  Your admissible actions in the current situation are:
+  [
+  {AVAILABLE_ACTIONS}
+  ]
+  Now it is your turn to take one action. First reason step by step
+  about the current situation and determine which admissible action
+  best advances the shopping goal. The reasoning must be enclosed
+  within <think> and </think> tags.
+  Then select one admissible action and present it within
+                                                                   19
+  <action> and </action> tags.
+As in ALFWorld, the interaction-history block is omitted at the first step.
+G.1.3 FTRL
+For FTRL, the available tool schemas vary across instances and are dynamically inserted into the system
+prompt.
+  FTRL System Prompt
+  # Tools
+  You may call one or more functions to assist with the user query.
+  You are provided with function signatures within <tools></tools>
+  XML tags:
+  <tools>
+  {TOOL_SCHEMAS}
+  </tools>
+  For each function call, return a JSON object containing the
+  function name and arguments within <tool_call></tool_call> tags:
+  <tool_call>
+  {"name": <FUNCTION_NAME>, "arguments": <ARGUMENTS_JSON>}
+  </tool_call>
+  FTRL User Prompt
+  Please call the given tools to answer the question. All information
+  must be obtained by calling tools rather than answering the question
+  directly.
+  If a tool call fails, correct the call and continue until you arrive
+  at an answer. Output only the final answer, as a word, number, or
+  short phrase, inside the <answer></answer> tag, without explanations
+  or additional information.
+  Question:
+  {QUESTION}
+G.2 Outcome-Conditioned Hindsight Skill Induction
+ToolOPD applies an independent teacher to the complete trajectory after its outcome becomes available.
+The prompt explicitly distinguishes successful and failed trajectories so that the generated skill captures
+either an effective workflow or an error-avoidance principle.
+G.2.1 ALFWorld and WebShop
+  Hindsight Skill Induction Prompt
+  You are an independent RL teacher analyzing a completed
+  long-horizon tool-use trajectory.
+  Task description:
+  {TASK_DESCRIPTION}
+  Complete trajectory:
+  {COMPLETE_TRAJECTORY}
+                                                                   20
+  Final outcome:
+  {SUCCESS_OR_FAILURE}
+  If the trajectory succeeds:
+  Describe the reusable workflow that made the trajectory succeed.
+  If the trajectory fails:
+  Identify the task-specific failed decision pattern and state one
+  reusable workflow or avoidance principle. Ground every detail in
+  the task and trajectory. Explicitly identify the target object,
+  the relevant receptacle or tool, the missing prerequisite operation
+  or subgoal, and any wrong object selection or repeated no-progress
+  action loop. For tasks requiring cleaning, cooling, or heating,
+  distinguish actively performing the operation from merely finding
+  an object that already has the desired state. Do not invent
+  unobserved objects or states.
+  Return ONLY one valid JSON object:
+  {"skill": "one concise policy-facing skill"}
+  Do not output turn numbers, importance scores, action corrections,
+  numeric ratings, or Yes/No judgments.
+G.2.2 FTRL
+  FTRL Hindsight Skill Induction Prompt
+  You are an expert tool-use teacher.
+  Trajectory:
+  {COMPLETE_TRAJECTORY}
+  Outcome:
+  {SUCCESS_OR_FAILURE}
+  Induce exactly one short, reusable tool-use strategy.
+  For a successful trajectory, capture the effective workflow or
+  pivotal decision. For a failed trajectory, capture the root error
+  and explain how to avoid it.
+  Use exactly the following format:
+  <skill>
+  Rule Name: imperative guidance. Apply when the relevant condition holds.
+  </skill>
+  Use at most 50 words. Do not include analysis, scores, or a
+  replacement trajectory.
+G.3 Skill-Conditioned Teacher Prompt
+After hindsight skill induction, ToolOPD prepends the generated skill to the original user context of the
+teacher. The remaining environment prompt, tool schemas, and interaction history are kept unchanged.
+  Skill-Conditioned Teacher Context
+  [Hindsight Skill]
+  {GENERATED_SKILL}
+  {ORIGINAL_USER_PROMPT}
+The student policy receives the original environment prompt, whereas the teacher is conditioned on the
+generated hindsight skill. ToolOPD compares their action-token distributions and uses the resulting
+outcome-asymmetric skill relevance to dynamically weight the distillation objective.
+                                                                   21
+H Empirical Study: Detailed Setup
+To investigate the connection between performance degradation in long-horizon tool learning and
+outcome-dependent credit assignment, we design three complementary diagnostic experiments. These
+experiments examine long-context robustness, outcome sensitivity, and supervision conflicts (Figure 1(a)­
+(c)). The first evaluates the impact of interaction length on model performance, while the latter two
+analyze the behavior of ToolOPD credit weights on fixed trajectories. We uniformly use Qwen3-1.7B for
+the long-context experiments. For the credit analysis, we use Qwen3-4B models trained up to step 150 on
+each dataset as the teacher and probability evaluator.
+Credit concentration. Fig. 1(a) examines how credit is distributed across interaction turns in long-horizon
+ALFWorld trajectories. For each trajectory, we rank all turns according to their estimated outcome-aware
+credit Hi,t and compute the fraction of total credit assigned to the top 20% of turns:
+             CreditMass20%            =   tT2i0% Hi,t ,
+                                           tT i Hi,t
+where T2i0% denotes the highest-credit 20% of turns in trajectory i. As shown in Fig. 1(a), these turns
+account for 74.2% of the total credit, whereas the remaining 80% account for only 25.8%. This highly
+concentrated distribution shows that different interaction turns contribute unequally to the final outcome.
+Consequently, uniform OPD spreads teacher supervision over many low-credit transitions and weakens
+the learning signal for pivotal tool decisions.
+Outcome-sensitive credit assignment. Fig. 1 (b) employs a controlled outcome counterfactual experiment.
+We keep the task, state, and action sequence unchanged. We then flip the final outcome between success
+and failure, and regenerate the factual and counterfactual skills accordingly. Next, we compute the factual
+credit Hi,t and the counterfactual credit Hic,ft on the same action tokens. The credit calculation follows the
+outcome-asymmetric definition of ToolOPD:
+                            Hi,t,k = 2 si log tea(ai,t,k | zi) - log tea(ai,t,k) - 1 + ,
+where si  {1, -1} denotes success and failure, respectively, and we set  = 5. If a turn satisfies
+ Hi,t - Hic,ft > 0.01, we label it as an outcome-sensitive turn. This experiment covers sampled data from
+ALFWorld (6 trajectories, 29 turns), WebShop (4 trajectories, 12 turns), and SearchQA (4 trajectories, 8
+turns). It directly quantifies the dependence of credit assignment on the final outcome.
+Conflicting supervision analysis. Fig. 1 (c) analyzes the consistency between the evidence provided
+by the teacher skill for observed actions and the final outcome. For an action token ai,t,k, we define the
+signed teacher evidence as:
+                                     ei,t,k = si [log tea(ai,t,k | zi) - log tea(ai,t,k)] .
+When ei,t,k > 0, skill conditioning shifts the teacher distribution in a direction consistent with the outcome;
+otherwise, it conflicts. We compute the proportion of conflicting evidence in both uniform distillation
+and credit-weighted distillation:
+Runiform  =  i,t,k [-ei,t,k ]+     ,      RH  =  i,t,k Hi,t[-ei,t,k]+  .
+              i,t,k |ei,t,k|                       i,t,k Hi,t|ei,t,k|
+Both settings share the same trajectories and teacher outputs. The only difference is whether ToolOPD
+credit weighting is applied. We conduct this analysis on ALFWorld diagnostic trajectories and report the
+conflict proportions for successful, failed, and all trajectories.
+Additionally, Fig. 1 (d) shows the success rate of Qwen3-0.6B on ALFWorld over 150 continuous training
+steps. This verifies whether the differences in the aforementioned credit assignment mechanisms translate
+into actual optimization gains.
+I Evaluation metrics
+J Evaluation metrics
+For ALFWorld, SearchQA, and WebShop in Table 1, we use task success rate as the primary metric, defined
+as the proportion of evaluation instances in which the agent successfully completes the environment
+objective or produces the correct final answer. WebShop additionally reports a normalized task score that
+                                      22
+                Table 6: Task and metric abbreviations used in Table 1.
+Abbr.         ALFWorld                Abbr.  SearchQA                    WebShop
+Pick      Full name                   NQ     Full name          Abbr. Full name
+Look                                  Triv
+Clean     Pick and Place              Pop    Natural Questions  Score Average Score
+Heat      Look at Object in Light     Hotp   TriviaQA           Succ. Success Rate
+Cool      Pick, Clean, and Place      2Wk    PopQA
+Pick2     Pick, Heat, and Place       MuS    HotpotQA
+          Pick, Cool, and Place       Bam    2WikiMultiHopQA
+          Pick Two Objects and Place         MuSiQue
+                                             Bamboogle
+Table 7: Metric abbreviations used in the FTRL, BFCL, and ToolHop evaluation.
+          FTRL                                BFCL                         ToolHop
+                                                                    Abbr. Full name
+Abbr.     Full name        Abbr.      Full name                     Acc. Accuracy
+Solve-F1  Solve F1 Score   Base       Multi-Turn Base
+Solve-R   Solve Recall     MF         Multi-Turn Missing Function
+Solve-P   Solve Precision  MP         Multi-Turn Missing Parameter
+                           LC         Multi-Turn Long Context
+                           MTOA       Multi-Turn Overall Accuracy
+                           Memory     Agent Memory Accuracy
+measures partial progress in unsuccessful trajectories. The task abbreviations are summarized in Table 6.
+The column "Avg." denotes the average performance across the corresponding task categories.
+For Table 2, we follow the official evaluation protocol of each benchmark. FTRL reports Solve-P, Solve-R,
+and Solve-F1, which measure tool-use precision, task completion, and their harmonic mean, respectively.
+BFCL reports accuracy on multi-turn base, missing-function, missing-parameter, long-context, and
+memory tasks, with MTOA denoting Multi-Turn Overall Accuracy. ToolHop uses Accuracy (Acc.) to
+evaluate the correctness of the final answer after multi-hop tool reasoning. Unless otherwise specified, all
+metrics are reported as percentages, and higher values indicate better performance. The corresponding
+abbreviations are summarized in Table 7.
+                                             23

@@ -1,0 +1,29 @@
+# =============================================================================
+# Smoke B — hai teacher riêng, kiểm định tuyến domain → teacher (5 node H100)
+# =============================================================================
+# Hai đường dẫn khác nhau (hai symlink) cùng trỏ về một bộ weights Lightning.
+# NeMo-RL gộp teacher theo chuỗi đường dẫn, nên đây là 2 nhóm teacher thật,
+# mỗi nhóm 1 node. Cache convert được khoá theo realpath nên dùng chung với
+# smoke A, không convert lại.
+#
+# Bố trí: 2 node train + 1 node vLLM + 2 node teacher.
+#
+# Kỳ vọng: như smoke A, thêm driver.log có dòng
+#   "[teacher_logprob] group=math_with_judge_simple_agent ..." và
+#   "[teacher_logprob] group=mcqa_simple_agent ..."
+# tức mỗi domain đi đúng nhóm teacher của nó. (Runtime async GRPO không log metric
+# teacher_model_unique; chỉ runtime Single-Controller có.)
+# =============================================================================
+defaults: ./mopd_lightning_base.yaml
+
+cluster:
+  num_nodes: 5
+
+on_policy_distillation:
+  teacher_model_by_agent_name:
+    math_with_judge_simple_agent: ${oc.env:LIGHTNING_HF_ALIAS_A}
+    mcqa_simple_agent: ${oc.env:LIGHTNING_HF_ALIAS_B}
+
+logger:
+  wandb:
+    name: ailab-mopd-smoke-b

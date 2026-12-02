@@ -1,0 +1,73 @@
+diff --git a/nemo_rl/models/policy/teacher_worker_group.py b/nemo_rl/models/policy/teacher_worker_group.py
+index 59f7938..50046ea 100644
+--- a/nemo_rl/models/policy/teacher_worker_group.py
++++ b/nemo_rl/models/policy/teacher_worker_group.py
+@@ -20,6 +20,8 @@ in inference-only mode for a single teacher model checkpoint.
+ 
+ from __future__ import annotations
+ 
++import glob
++import os
+ import warnings
+ from copy import deepcopy
+ from dataclasses import dataclass, replace
+@@ -63,6 +65,32 @@ class TeacherConfig:
+     precision: str
+     micro_batch_size: int
+     megatron_cfg_overrides: dict[str, Any]
++    # AILab patch: set when ``model_name`` is a Megatron checkpoint directory.
++    pretrained_checkpoint: Optional[dict[str, str]] = None
++
++
++def detect_megatron_checkpoint(path: str) -> Optional[dict[str, str]]:
++    """AILab patch: recognise a Megatron checkpoint so a teacher can load it directly.
++
++    Returns ``{"path": path, "format": ...}`` for a megatron-bridge checkpoint
++    (``run_config.yaml`` in ``path`` or in one of its ``iter_*`` subdirectories,
++    e.g. a NeMo-RL ``step_N/policy/weights`` directory) or a Megatron-LM
++    torch_dist checkpoint (``latest_checkpointed_iteration.txt`` or
++    ``metadata.json``). Returns ``None`` otherwise, which keeps the upstream
++    HuggingFace path (convert once, then reuse the cached conversion).
++    """
++    if not os.path.isdir(path):
++        return None
++    if os.path.isfile(os.path.join(path, "run_config.yaml")):
++        return {"path": path, "format": "megatron_bridge"}
++    for iter_dir in sorted(glob.glob(os.path.join(path, "iter_*"))):
++        if os.path.isfile(os.path.join(iter_dir, "run_config.yaml")):
++            return {"path": path, "format": "megatron_bridge"}
++    if os.path.isfile(
++        os.path.join(path, "latest_checkpointed_iteration.txt")
++    ) or os.path.isfile(os.path.join(path, "metadata.json")):
++        return {"path": path, "format": "megatron_lm"}
++    return None
+ 
+ 
+ def create_teacher_configs_from_opd_config(
+@@ -112,6 +140,7 @@ def create_teacher_configs_from_opd_config(
+                 precision=res.precision,
+                 micro_batch_size=res.micro_batch_size,
+                 megatron_cfg_overrides=all_overrides,
++                pretrained_checkpoint=detect_megatron_checkpoint(model_name),
+             )
+         )
+ 
+@@ -206,6 +235,18 @@ class TeacherWorkerGroup:
+         # weights out of the config for the same reason (`weights_path=None`
+         # below); this key has to be dropped explicitly.
+         cfg.pop("pretrained_checkpoint", None)
++        # AILab patch: a teacher whose path is a Megatron checkpoint loads it
++        # directly, with no HF->Megatron conversion. ``model_name`` then points
++        # at the student's HF directory, which is read only for the model config
++        # and tokenizer (teacher and student must share the architecture family).
++        if teacher_cfg.pretrained_checkpoint is not None:
++            cfg["pretrained_checkpoint"] = dict(teacher_cfg.pretrained_checkpoint)
++            cfg["model_name"] = policy_config["model_name"]
++            print(
++                f"[OPD] Teacher '{self.alias}': loading Megatron checkpoint "
++                f"{teacher_cfg.pretrained_checkpoint['path']} "
++                f"(format={teacher_cfg.pretrained_checkpoint['format']})"
++            )
+         # The teacher uses the plain Megatron worker, so a student-side quant_cfg
+         # would be silently ignored. Drop it explicitly and warn instead.
+         if cfg.get("quant_cfg") is not None:

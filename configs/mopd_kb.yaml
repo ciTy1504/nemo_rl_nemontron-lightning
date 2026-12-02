@@ -1,0 +1,86 @@
+# =============================================================================
+# MOPD chạy thật — TEMPLATE. Chỉ chạy sau khi smoke A, B, C đều qua.
+# =============================================================================
+# Student = SFT-ref (checkpoint Megatron). Teacher = KB1/KB2/KB3 (checkpoint
+# Megatron từ các run RL theo domain, cùng gốc SFT-ref). Cần patch teacher.
+#
+# THÊM / BỚT DOMAIN:
+#   1. Mỗi domain = một agent NeMo Gym (khai trong env.nemo_gym.config_paths
+#      hoặc inline). Tên agent phải trùng agent_ref.name trong data jsonl.
+#   2. Thêm một dòng "<tên agent>: <checkpoint teacher>" vào
+#      on_policy_distillation.teacher_model_by_agent_name.
+#   3. Mỗi checkpoint teacher KHÁC NHAU tốn 1 node (non-colocated). Nhiều domain
+#      trỏ cùng một checkpoint thì dùng chung node đó.
+#   4. cluster.num_nodes = node train + node vLLM + số teacher khác nhau.
+#
+# Hiện dùng hai môi trường có sẵn (math, mcqa) làm chỗ giữ; thay bằng môi trường
+# cyber của AILab. Các con số batch / độ dài / song song là điểm khởi đầu, cần dò
+# bằng 20–50 bước thử trước khi chạy dài (xem README §6).
+# =============================================================================
+defaults: ./mopd_lightning_base.yaml
+
+grpo:
+  num_prompts_per_step: 256
+  num_generations_per_prompt: 1      # A01 và Nemotron 3 Ultra MOPD: n = 1
+  max_num_steps: 300
+  val_period: 25
+  val_at_start: true
+  val_at_end: true
+  max_val_samples: 512
+  val_batch_size: 128
+  overlong_filtering: true
+
+checkpointing:
+  enabled: true
+  metric_name: null
+  keep_top_k: 1000000
+  save_period: 25
+  save_optimizer: true
+  pretrained_checkpoint:
+    path: ${oc.env:SFT_REF_CKPT}
+    format: megatron_bridge          # checkpoint NeMo-RL / Megatron-Bridge; Megatron-LM thì "megatron_lm"
+
+policy:
+  model_name: ${oc.env:LIGHTNING_CONFIG_DIR}   # chỉ config + tokenizer
+  train_global_batch_size: 256
+  max_total_sequence_length: 16384
+  megatron_cfg:
+    tensor_model_parallel_size: 2
+    sequence_parallel: true
+    expert_model_parallel_size: 8
+    context_parallel_size: 1
+  generation:
+    max_new_tokens: 14336
+    vllm_cfg:
+      enforce_eager: false
+      gpu_memory_utilization: 0.8
+    colocated:
+      resources:
+        num_nodes: 2
+
+env:
+  nemo_gym:
+    policy_model:
+      responses_api_models:
+        vllm_model:
+          chat_template_kwargs:
+            enable_thinking: true
+
+logger:
+  wandb_enabled: false
+  wandb:
+    name: ailab-mopd-kb
+
+cluster:
+  # 2 train + 2 vLLM + số teacher khác nhau. Hiện 2 teacher → 6. Thêm KB3 → 7.
+  # Giữ node train = 2 (16 GPU): EP=8 phải chia hết số GPU train.
+  num_nodes: 6
+
+on_policy_distillation:
+  teacher_model_by_agent_name:
+    # THAY bằng tên agent cyber của từng domain → checkpoint KB tương ứng.
+    math_with_judge_simple_agent: ${oc.env:KB1_CKPT}
+    mcqa_simple_agent: ${oc.env:KB2_CKPT}
+    # kb3_domain_agent: ${oc.env:KB3_CKPT}
+  default_teacher_alias: math_with_judge_simple_agent
+  strict_agent_name_match: true

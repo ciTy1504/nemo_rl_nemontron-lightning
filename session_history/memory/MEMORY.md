@@ -1,0 +1,2 @@
+- [Survey source preference](survey-source-preference.md) — big-lab reports / large-model papers only, skip 8B–70B experiments
+- [Log CPT paper](log-cpt-paper.md) — security-log mid-training corpus paper; RedSage/MiST insertion experiment plan

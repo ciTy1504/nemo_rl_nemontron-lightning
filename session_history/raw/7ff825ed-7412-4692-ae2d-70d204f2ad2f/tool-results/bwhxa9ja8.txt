@@ -1,0 +1,642 @@
+total 540
+drwxr-xr-x 1 thaidc2 197121      0 Nov 30 10:35 .
+drwxr-xr-x 1 thaidc2 197121      0 Nov 27 12:37 ..
+-rw-r--r-- 1 thaidc2 197121 310846 Nov 27 10:09 MiMo-V2-Flash_tap-trung-RL_v2_1.pptx
+-rw-r--r-- 1 thaidc2 197121  89123 Nov 30 10:35 Năm hướng nghiên cứu AILab.md
+-rw-r--r-- 1 thaidc2 197121  52908 Nov 27 11:42 REPO_NOTES_megatron-bridge_nemo-rl.md
+-rw-r--r-- 1 thaidc2 197121  49981 Nov 27 11:42 SURVEY_training_methods.md
+-rw-r--r-- 1 thaidc2 197121  35625 Nov 26 17:04 mimo-cyber-reward.html
+drwxr-xr-x 1 thaidc2 197121      0 Nov 27 11:31 repos
+89123 Năm hướng nghiên cứu AILab.md
+# Gom năm hướng nghiên cứu về một pipeline 30B
+
+*Tài liệu lập kế hoạch cho trưởng nhóm nghiên cứu AILab, cập nhật đến 30/11/2026. Quy ước nhãn: **[ước lượng]** là số do nhóm viết báo cáo tự tính, có ghi giả định. **[chưa kiểm chứng]** là thông tin chưa đọc được ở nguồn gốc. **[chỉ abstract]** là chỉ kiểm chứng ở trang abstract. Mọi ngày hội nghị chưa có CFP chính thức đều ghi là "dự kiến".*
+
+Năm hướng AILab sắp chạy không nên được quản lý như năm dự án rời nhau. Cả năm xoay quanh cùng một student cỡ 30B MoE (Nemotron 3.5 Lightning 30B-A3B), cùng stack Megatron Bridge + NeMo RL và cùng bộ eval bảo mật. Đợt SFT→RL ngày 10–31/12 sẽ tạo ra đúng những tài sản mà bốn hướng còn lại cần: một SFT-ref, ba checkpoint chuyên biệt KB1/KB2/KB3 cùng gốc, và một simulator dựng từ log. Thứ tự ưu tiên đề xuất như sau.
+
+1. **Bảo vệ đợt RL tháng 12** bằng cách sửa ngay bốn lỗi trong kế hoạch: recipe NeMo RL tham chiếu chạy trên **344 GPU GB200**, không phải 80 H200; cổng KB3 chưa được định nghĩa ở mức vận hành; CyBench chỉ có **40 task**, nên 1 task đã bằng 2,5 điểm, thô hơn ngưỡng "≥1 điểm"; build DeepSeek-V4-Flash chưa được ghim, trong khi điểm CyberGym của nó dao động **50–88** tùy nguồn.
+2. **Luồng Log CPT** rẻ nhất (khoảng **600–900 H200-giờ**) và có khoảng trống rõ nhất, vì MiST tự nhận không đánh giá log/telemetry. ACL 2027 (hạn 4/1/2027) chỉ khả thi nếu mượn được khoảng một node trong tháng 12.
+3. **OPD cùng tokenizer, teacher cùng gốc** có bằng chứng mạnh nhất và giá trị sản phẩm trực tiếp: khôi phục năng lực chung sau SFT bảo mật, và gộp ba checkpoint KB thành một model.
+4. **Cross-tokenizer distillation** là điều kiện bắt buộc nếu muốn dùng DeepSeek-V4-Flash làm teacher, vì mọi đường OPD của NeMo RL, verl và slime đều đòi chung tokenizer.
+5. **Looped transformer** nên đi hai bước. Trước là các phân tích chỉ cần inference trên Inkling 2 Mini, cho ICML. Sau là retrofit một MoE ≥20B thành model loop, việc chưa ai công bố, cho NeurIPS.
+
+Tổng ngân sách nghiên cứu từ tháng 1 đến tháng 5/2027 ước khoảng **67–108K H200-giờ [ước lượng]**, tức khoảng 25–40% công suất danh nghĩa của cụm. Các quyết định gấp nhất là chốt G0 (hạn hôm nay), ghim build và harness DeepSeek, dựng config cho 80 H200, chuyển read-tool của KB3 sang chạy bằng code, và chốt quota GPU cho nghiên cứu.
+
+---
+
+## 0. Bảng điều hành: năm hướng trên một trang
+
+| Hướng | Ưu tiên | Việc làm ngay (tháng 12, gần như không cần GPU) | GPU T1–T5/2027 [ước lượng] | Venue chính | Đính chính quan trọng nhất |
+|---|---|---|---|---|---|
+| (1) Looped transformer | Tầng 2 (phân tích) → Tầng 3 (retrofit) | Thiết kế vòng loop trong Megatron-Core, tooling Inkling | 20–30K | ICML 2027 (phân tích), NeurIPS 2027 (retrofit 30B) | "Cần thêm 140% compute inference" không có trên blog TML; blog chỉ nói looped "hiệu quả compute hơn trên 50%" |
+| (2) RL môi trường mô phỏng | Tầng 1 (run sản xuất) + Tầng 2 (paper) | Sửa cổng KB3, cài đo đạc sim-real vào run tháng 12 | 42K (run T12) + 11–17K | NeurIPS 2027 (main + E&D) | Recipe Lightning RLVR tham chiếu dùng 86 node GB200, cần có judge 550B, không chạy validation |
+| (3) Luồng Log CPT | Tầng 1 | Pseudonymize ở mức EVENT, tập held-out theo họ dataset, LHR, bảng license | 0,6–0,9K (+0,3–1K nhánh 30B) | ACL 2027 (có điều kiện) / chu kỳ ARR kế tiếp; NeurIPS 2027 E&D | Replay mid-training của MiST chỉ khoảng 4%, không phải 30–50% |
+| (4) On-policy distillation | Tầng 1 (E0–E1) → Tầng 2 | Thiết kế teacher service, smoke MOPD | 27–43K | ICML 2027 (E1, rủi ro) / NeurIPS 2027 | DeepSeek-V4-Flash không làm teacher OPD được nếu không có cầu nối tokenizer; Gemma 4 bị payload hidden-state của MOPD từ chối |
+| (5) Cross-tokenizer distillation | Tầng 2 | Audit tokenizer trên corpus bảo mật (CPU) | 12–22K (gộp được 4–6K với OPD-E5) | NeurIPS 2027 E&D / EMNLP 2027 | Reading list thiếu X-Token, CSD, DPCA-OPD, ESCD, CompassOPD; BLD đã vào ICML 2026, SimCT đã vào NeurIPS 2026 |
+
+---
+
+## 1. Looped transformer: retrofit một MoE 30B là khoảng trống, nhưng phải tự viết vòng loop
+
+### 1.1 Bối cảnh: ba "phe" production và một làn sóng retrofit
+
+Đến cuối tháng 11/2026, looped transformer ở quy mô production chia thành ba phe.
+
+**Phe TML (Inkling 2 Mini, phát hành 20/11/2026, Apache 2.0).**
+- Kiến trúc: 24 layer chia thành bốn block sáu layer. Block 2–3 chạy 3 lần, nên mỗi token đi qua 48 lượt layer. Tổng 26,4B tham số, 3,4B active ([TML blog](https://thinkingmachines.ai/news/inkling-2-mini/)).
+- Cổng message: mỗi pass bắt đầu lại từ output prelude và đọc "message" của pass trước qua cổng đóng khi khởi tạo. "Four rank-64 gates" trộn message vào query, key, value và input MoE ([HF blog](https://huggingface.co/blog/inkling2mini)).
+- Expert: bắt đầu với 384 expert. Midtraining cắt còn 128, rồi "chữa lành" bằng 1T token distill từ một Inkling lớn hơn.
+- RL: 2,2T token qua 2.000 bước.
+- Ablation: loop phần giữa cho hệ số compute tương đương 1,51–1,91×, so với 1,24–1,36× khi loop phần cuối, và thắng 27/28 eval ([TML blog](https://thinkingmachines.ai/news/inkling-2-mini/)).
+- KV: giữ riêng cho từng lượt (48 cache). Context đạt 1M token trên GB200 nhưng bị giới hạn 262.144 trên H100 "to fit in memory" ([vLLM recipe](https://recipes.vllm.ai/thinkingmachines/Inkling-2-Mini.md)).
+
+**Phe NVIDIA (Dory1.0-4B, 16/10/2026).** Dory là model dense nGPT. Bài học quan trọng nhất cho AILab: **looping được đưa vào như một đợt huấn luyện tiếp nối**. Trước đó là 4,535T token không loop (NVFP4), sau đó khoảng 1,465T token có loop, cuối cùng 300B token kéo dài context. Số vòng được lấy mẫu đều trong {1,2,3,4}. RL đa độ sâu dùng quota prompt 4:1:1:1 cho k=1..4, kèm định tuyến theo độ khó. Ở 4 vòng, RL đa độ sâu cho +7,4 Terminal-Bench v2.1. NVIDIA dùng Megatron-LM + NeMo RL nhưng **không phát hành code train** ([Dory paper](https://arxiv.org/pdf/2611.03998)).
+
+**Phe Z.ai (GLM-5.4, 23/11/2026).** Khoảng 750B tham số, 28 layer chạy hai lần, có loop gate theo token. Vòng 2 tái dùng sparse KV của vòng 1 và chỉ giữ KV mới trong một sliding window. Trọng số chưa phát hành. Các thông tin này mới chỉ từ nguồn thứ cấp ([DataCamp](https://www.datacamp.com/blog/glm-5-4)).
+
+**Bằng chứng định lượng.**
+- Phía thận trọng: Schwethelm et al. đo được φ=0,46, tức một vòng loop đáng khoảng nửa block thật. Một model loop 410M ở r=4 ngang model thường 580M về loss nhưng tốn compute train như model 1B ([arXiv:2604.21106](https://arxiv.org/abs/2604.21106) [chỉ abstract]).
+- Phía lạc quan, chỉ với MoE: SMELT khớp cả FLOP, tham số lẫn KV, và tiết kiệm 6,8–18,0% FLOP train ở biên compute-optimal, quy mô tới 54B ([arXiv:2609.01343](https://arxiv.org/abs/2609.01343) [chỉ abstract]). LOOM thấy nếu không có router riêng cho từng vòng thì router "keep choosing the same experts" ([arXiv:2610.01153](https://arxiv.org/abs/2610.01153) [chỉ abstract]).
+
+**Làn sóng retrofit tháng 10–11/2026 là tin quan trọng nhất cho một lab cỡ AILab.**
+- UpLoop dùng cổng sigmoid khởi tạo 0,3 và curriculum R=1→4. Với khoảng 13B token SFT, điểm trung bình 20 benchmark của Qwen3-4B-Base tăng 51,90→58,07, và của MoE Ling-3.0 Tiny (7B-A1B) tăng 50,98→55,01. Tái dùng KV của r=2 ở r=3 gần như miễn phí, nhưng tái dùng KV của r=1 làm điểm tụt xuống 55,50 ([UpLoop](https://arxiv.org/html/2610.25004v1)).
+- Một wrapper training-free (damped ODE) cho +1,14 CSQA trên Qwen3-30B-A3B ([arXiv:2605.23872](https://arxiv.org/abs/2605.23872) [chỉ abstract]).
+- Về serving, đã có BeNice! (cache-hit +31,4%, p90 TTFT −83,6%) ([arXiv:2610.31633](https://arxiv.org/abs/2610.31633) [chỉ abstract]) và LoopKV (lưu ít hơn KIVI-4 35%) ([arXiv:2611.04137](https://arxiv.org/abs/2611.04137) [chỉ abstract]).
+
+**Không tìm thấy bằng chứng** về model loop production của Google, Meta, DeepSeek, Kimi hay OpenAI. Bài "OpenAI Astra" của Raschka viết để "debunk" tin đồn Astra là model loop, không phải để xác nhận ([Raschka](https://sebastianraschka.com/blog/2026/openai-astra-looped-transformers.html)).
+
+**Hạ tầng train hiện là điểm nghẽn.** Danh mục Megatron Bridge (đến 10/2026) không có model loop nào ([Megatron Bridge docs](https://docs.nvidia.com/nemo/megatron-bridge/nightly/)). Serving thì đã sẵn: Inkling cần vLLM ≥0.35 nightly; Dory cần vLLM PR #60149 ([Dory HF card](https://huggingface.co/nvidia/NVIDIA-Nemotron-Labs-Dory1.0-4B-BF16)).
+
+### 1.2 Những điểm cần đính chính trong bản review hiện có (dòng 2–269)
+
+| # | Bản review viết | Thực tế theo nguồn | Hành động |
+|---|---|---|---|
+| 1 | Model không loop "cần nhiều hơn 140% compute inference" | Blog TML chỉ nói model không loop "cost 7.5% less compute to train" và model loop "over 50% more compute-efficient". Con số 140% không có trên trang ([TML blog](https://thinkingmachines.ai/news/inkling-2-mini/)) | Thay bằng ">50% hiệu quả compute hơn (inference)" |
+| 2 | Dory "8/20/8" | HF card ghi 8/20/8, còn paper ghi 16/40/16 = 72 layer vật lý. Nhiều khả năng card đếm block (attn+MLP), paper đếm sub-layer [suy luận] ([Dory paper](https://arxiv.org/pdf/2611.03998)) | Ghi cả hai cách đếm |
+| 3 | Dory "chỉ cache KV của vòng cuối" | Mặc định là cache theo từng vòng; cache vòng cuối chỉ là tùy chọn ([Dory HF card](https://huggingface.co/nvidia/NVIDIA-Nemotron-Labs-Dory1.0-4B-BF16)). Ở k=4, cache vòng cuối làm mất tới −2,12 AA-LCR và −1,97 Terminal-Bench ([Dory paper](https://arxiv.org/pdf/2611.03998)) | Sửa câu ở mục production và bảng "kế thừa" |
+| 4 | Dory được trình bày như model loop tự nhiên | Loop được đưa vào bằng một đợt tiếp nối BF16 của một run NVFP4 không loop, tức Dory là **retrofit** ([Dory paper](https://arxiv.org/pdf/2611.03998)) | Đây là bằng chứng ủng hộ chiến lược retrofit của AILab |
+| 5 | "Sparse Layers are Critical" (NeurIPS 2026): 25–53% token đổi expert | Trang HF Papers không có con số 25–53% cũng như venue ([HF Papers](https://huggingface.co/papers/2605.09165)) | Gắn nhãn [chưa kiểm chứng] |
+| 6 | GLM-5.4 "chưa kiểm chứng ở nguồn gốc" | Giờ đã có thêm chi tiết (23/11, khoảng 750B, 28 layer ×2, tái dùng KV, closed weights), nhưng vẫn chỉ từ nguồn thứ cấp ([DataCamp](https://www.datacamp.com/blog/glm-5-4)) | Cập nhật và giữ nhãn thứ cấp |
+| 7 | Nanbeige "22 layer × 2, 28T token" | Card không ghi các con số này; chúng đến từ Raschka trích tech report ([HF card](https://huggingface.co/Nanbeige/Nanbeige4.2-3B)) | Ghi rõ là nguồn thứ cấp |
+| 8 | Câu hỏi mở "RL đa độ sâu" | Dory đã trả lời một phần cho model dense (4:1:1:1, định tuyến theo độ khó). Phần còn mở là RL đa độ sâu trên **MoE** và tác động lên monitorability | Đây chính là ngách cho AILab (dự án P6) |
+
+### 1.3 Câu hỏi nghiên cứu
+
+- **RQ-L1.** Retrofit một MoE 30B-A3B thành looped MoE bằng gated message injection và curriculum độ sâu có tăng 3–6 điểm reasoning/code ở k=2 mà giữ tri thức trong khoảng giảm ≤1 điểm không? Không có paper nào retrofit MoE ≥20B bằng continued pretraining.
+- **RQ-L2.** Trong Inkling, router đổi expert giữa các pass nhiều đến mức nào? Ép dùng routing của pass 1 cho các pass sau thì mất bao nhiêu điểm? Cắt expert theo tần suất từng pass có tốt hơn cắt theo tần suất toàn cục không?
+- **RQ-L3.** Lớp nào chịu được việc tái dùng KV giữa các pass (sliding-window hay full-attention)? Có nới được giới hạn 262K context của Inkling trên Hopper không?
+- **RQ-L4.** RL đa độ sâu trên looped MoE có làm tăng horizon không cần CoT vượt 3 pass không? Nếu có, đó là tín hiệu monitorability đang suy giảm.
+- **RQ-L5.** Với MoE, loop phần đầu, giữa, cuối hay toàn stack là tốt nhất? TML mới chỉ so giữa với cuối, ở bước 2.000.
+
+### 1.4 Danh mục dự án
+
+| ID | Giả thuyết | Thiết lập | Metric | H200-giờ [ước lượng] | Điểm khởi đầu |
+|---|---|---|---|---|---|
+| **P3** Audit router theo pass (rẻ, viết paper nhanh) | Độ phân kỳ routing cao nhất ở code/math và thấp nhất ở recall; ép routing chung gây hại reasoning hơn recall | Hook trên Inkling 2 Mini và varloop 1–5 pass; 10–50M token; counterfactual ép routing pass 1; prune theo pass | % token đổi top-8 theo layer, Jaccard, entropy tải; Δloss/Δeval khi ép | 100–500 (+~500 eval) | HF transformers + vLLM nightly; [Inkling card](https://huggingface.co/thinkingmachines/Inkling-2-Mini) |
+| **P8** Chi phí serving | Model loop chỉ thắng về bộ nhớ trên mỗi chất lượng, không thắng về token/s | Inkling (3), varloop 1–5, Dory k=1/2/4 (KV theo vòng và vòng cuối), so với một 30B-A3B không loop | tok/s, bộ nhớ/token, chi phí/task trên H200 | 100–300 | vLLM recipe |
+| **P5a** Chia sẻ KV giữa pass, không train | Layer sliding-window chịu được reuse; 4 lượt full-attention mỗi block thì không | Theo từng lượt / vòng cuối / reuse pass 2→3 / kiểu GLM (KV pass 1 + window) | KV bytes/token, context tối đa trên 1×H200, MRCR/AA-LCR/RULER, SWE-bench | 300–800 | Inkling + mã KV kiểu UpLoop |
+| **P7** Monitorability theo độ sâu | Horizon không CoT bão hòa sau 3 pass ở varloop | Lặp lại phép đo Think-Fast + nén CoT của TML với monitor mạnh hơn; probe/tuned lens theo pass | Horizon 50%, số token reasoning, stealth LinuxArena | 300–1.000 | [TML blog](https://thinkingmachines.ai/news/inkling-2-mini/) |
+| **P2** Vị trí loop trên MoE nhỏ | Giữa thắng; "giữa + router riêng mỗi vòng" thắng thêm | Retrofit OLMoE-1B-7B hoặc tương đương; 5 nhánh đầu/giữa/cuối/toàn stack/giữa+router riêng | Loss/FLOP, φ theo Schwethelm, tách reasoning và tri thức, phân kỳ routing | 2.000–3.000 | [LOOM code](https://github.com/hed-ucas/LOOM), [looped-lm-scaling](https://github.com/kschwethelm/looped-lm-scaling) |
+| **P1** "LoopUp-30B" (flagship) | H1: +3–6 điểm reasoning/code ở k=2, tri thức giảm ≤1 nếu ≥30% dữ liệu là dữ liệu chung. H2: router riêng mỗi vòng tăng lợi ích ở k=3 | Lightning 30B-A3B hoặc Gemma 4 26B-A4B; loop khoảng 50% layer giữa; cổng rank-64 zero-init vào q/k/v/MoE; curriculum 1→2→3; 3 nhánh router; pilot 20B token → main 50B token; **đối chứng không loop cùng số token là bắt buộc** | GSM8K/MATH/AIME, LiveCodeBench, MMLU-Pro, SimpleQA, eval tiếng Việt, eval bảo mật chung, loss/FLOP | 8.000–12.000 | [Retrofitted Recurrence](https://github.com/mcleish7/retrofitting-recurrence), LOOM, mã modeling của Inkling (tham chiếu cổng) |
+| **P4** Động lực học cổng | Cổng zero-init giữ chuẩn phổ <1 mà không cần ràng buộc | Gắn vào P1/P2; so các kiểu init: zero, 0,3 (UpLoop), identity-bias, Parcae-ZOH | Chuẩn phổ theo thời gian train | ~1.000 | — |
+| **P5b** Finetune kiểu BeNice! | Finetune nhẹ khôi phục chất lượng khi dùng KV vòng cuối | 2–10B token trên Inkling | Như P5a | 1.000–3.000 | [BeNice!](https://arxiv.org/abs/2610.31633) |
+| **P6** RL đa độ sâu trên looped MoE | RL đa độ sâu tăng lợi ích ở 4–5 pass và tăng horizon không CoT | GRPO: cố định k=3; quota 4:1:1:1; định tuyến theo độ khó; ghi ngược theo độ sâu. Môi trường math/code, và KB2/KB3 nếu đủ ổn định | Điểm theo k, horizon không CoT, chi phí rollout | 2.000–5.000 | NeMo RL; worker riêng cho mỗi k như Dory |
+
+**Tổng: khoảng 20–30K H200-giờ** trong 4–5 tháng [ước lượng]. Giả định cho P1: FLOP train ≈ 6·N_active·D; active hiệu dụng khoảng 4,5B; khoảng 250 TFLOP/s hiệu dụng mỗi H200, tức MFU khoảng 25%. Với 50B token, compute thuần khoảng 1.500 GPU-giờ; nhân 2–3× cho overhead, thành 3–5K.
+
+### 1.5 Rủi ro và cách giảm
+
+- **Đường găng kỹ thuật: vòng loop trong Megatron-Core + model class tương ứng trong vLLM cho rollout NeMo RL**, ước 2–4 tuần-kỹ sư.
+  - Giảm rủi ro: giữ PP=1 để layer dùng chung không nằm vắt qua các stage; EP=8 trong node; bật recompute; dùng TBPTL độ sâu 1 như Dory.
+  - Làm P3/P5a/P8 trước bằng HF + vLLM nightly, không đụng tới stack train.
+- **Lightning là kiến trúc lai Mamba-2 + MoE + Attention** (theo bảng G0 của kế hoạch RL). Mỗi lượt loop sẽ cần state conv/SSM riêng, giống short-conv state theo từng lượt của Inkling ([HF blog](https://huggingface.co/blog/inkling2mini)). Kiến trúc chính xác [chưa kiểm chứng]. Phương án B là Gemma 4 26B-A4B, có trong Megatron Bridge.
+- **Mất tri thức sau retrofit.** Huấn luyện chỉ trên math làm giảm Hellaswag/Arc/OBQA ([McLeish et al.](https://arxiv.org/html/2511.07384v1)). Giảm rủi ro bằng 30–50% dữ liệu "healing" chung.
+- **Lợi ích ở cùng FLOP có thể nhỏ** (φ=0,46). Nên định vị claim là hiệu quả theo tham số và bộ nhớ, không phải theo compute.
+- **H200 không có FP4 tensor core** [chưa kiểm chứng]. Expert NVFP4 của Inkling cần dequantize sang BF16 (khoảng 53GB, vừa 1 GPU) [ước lượng].
+- **Chính sách xuất xứ.** Qwen3-30B-A3B có baseline training-free, nhưng là model Trung Quốc và bị loại ở G0. Cần trưởng NC quyết định chính sách này có áp dụng cho nghiên cứu nội bộ hay không. Inkling (TML) và Dory (NVIDIA) đều là model Mỹ. License của varloop [chưa kiểm chứng].
+
+### 1.6 Deliverable và venue
+
+| Deliverable | Gồm | Venue / hạn |
+|---|---|---|
+| Paper phân tích "Router divergence and KV sharing in an open looped MoE" | P3 + P5a + P8 | **ICML 2027**: abstract 16/1, paper 22/1/2027 (dự kiến) ([OpenCurious](https://opencurious.com/ai-conference-deadlines)) |
+| Paper flagship "Retrofitting a 30B MoE into a looped MoE" | P1 + P2 + P4 + P6 | **NeurIPS 2027**: 14/21/5/2027 (dự kiến) ([OpenCurious](https://opencurious.com/ai-conference-deadlines)) |
+| Workshop monitorability | P7 | Workshop ICML 2027 (latent reasoning / safety) |
+| Đóng góp hạ tầng | Vòng loop trong Megatron-Core + bridge HF↔Megatron cho layer dùng chung | Nội bộ, có thể đóng góp upstream |
+
+### 1.7 Reading list ưu tiên
+
+1. [TML: Inkling 2 Mini](https://thinkingmachines.ai/news/inkling-2-mini/) + [HF blog](https://huggingface.co/blog/inkling2mini) + [vLLM recipe](https://recipes.vllm.ai/thinkingmachines/Inkling-2-Mini.md)
+2. [Dory paper arXiv:2611.03998](https://arxiv.org/pdf/2611.03998): retrofit trong đợt tiếp nối, RL đa độ sâu, ablation KV
+3. [UpLoop arXiv:2610.25004](https://arxiv.org/html/2610.25004v1): retrofit dense và MoE, cổng 0,3, reuse KV
+4. [Retrofitted Recurrence arXiv:2511.07384](https://arxiv.org/html/2511.07384v1) + code
+5. [LOOM arXiv:2610.01153](https://arxiv.org/abs/2610.01153), [SMELT arXiv:2609.01343](https://arxiv.org/abs/2609.01343), [Schwethelm arXiv:2604.21106](https://arxiv.org/abs/2604.21106)
+6. [BeNice! arXiv:2610.31633](https://arxiv.org/abs/2610.31633), [LoopKV arXiv:2611.04137](https://arxiv.org/abs/2611.04137), [Continuous Depth Batching arXiv:2608.09444](https://arxiv.org/abs/2608.09444)
+7. [Learning from Recurrence arXiv:2611.33468](https://arxiv.org/abs/2611.33468): ghi ngược theo độ sâu, như một dạng self-distillation
+8. [Training-Free Looped Transformers arXiv:2605.23872](https://arxiv.org/abs/2605.23872)
+
+---
+
+## 2. RL trong môi trường mô phỏng: kiến trúc kế hoạch đúng hướng, nhưng thước đo và cấu hình chưa khớp cụm
+
+### 2.1 Bối cảnh: đồng thuận "trạng thái tường minh + validator + LLM chỉ khi buộc phải dùng"
+
+Năm 2026, các phương pháp dựng môi trường từ log/trace hội tụ về một mẫu chung. Trạng thái được giữ tường minh trong code + DB, và một harness kiểm tra mọi thay đổi trạng thái. LLM chỉ được dùng để render các observation mà code không làm được. Thiết kế KB3 (write-tool là code + DB, read-tool là simulator LLM) khớp với đồng thuận này.
+
+**Code thắng LLM giả lập khi đo transfer.**
+- AWM chỉ train RL trên môi trường code + SQLite tổng hợp. BFCLv3 của Qwen3-8B tăng 53,83→65,94, trong khi baseline dùng GPT-5 làm simulator chỉ đạt 52,53 ([AWM](https://arxiv.org/html/2602.10090v2)).
+- Trace2Env cho thấy thành công trong mô phỏng có thể gần như hoàn toàn là ảo. Simulator prompt trực tiếp đạt 97% thành công trong mô phỏng nhưng chỉ 3% khi replay trên môi trường thật (CR = W2R/Real = 0,032). Trace2Env, có validator, đạt CR 0,914 trên ALFWorld và 0,706 trên SciWorld ([Trace2Env](https://arxiv.org/html/2610.06100)).
+
+**Thứ tự sim→real quan trọng hơn tỷ lệ trộn.** Trong DreamGym, GRPO chỉ trên mô phỏng đạt 63,9 WebShop, so với 65,0 khi chỉ dùng 80K transition thật. Còn DreamGym-S2R, chỉ dùng 5K transition thật (khoảng 6%), đạt 75,0 ([DreamGym](https://arxiv.org/pdf/2511.03773v2)). Chưa có paper nào xác lập tỷ lệ trộn thật/sim tối ưu cho GRPO online.
+
+**Riêng miền cyber, bằng chứng dữ liệu mô phỏng mới chỉ có ở SFT.** Cyber-Zero, chạy không cần runtime, nâng Cybench của Qwen3-32B từ 5,0 lên 17,5 với 9.464 trajectory mô phỏng ([Cyber-Zero](https://www.arxiv.org/pdf/2508.00910)). CTF-Dojo đạt gần cùng mức chỉ với 486 trajectory thực thi thật ([CTF-Dojo](https://arxiv.org/html/2508.18370v2)), tức dữ liệu thật hiệu quả hơn khoảng 19 lần.
+
+**Các chế độ hỏng đã được ghi nhận.**
+- User simulator "quá hợp tác": agent đạt 77,8% với simulator nhưng chỉ 63,6% với người thật ([arXiv:2603.11245](https://www.alphaxiv.org/abs/2603.11245)).
+- Policy học cách tự khen và lặp lại từ khóa của judge ([Qwen-AgentWorld](https://arxiv.org/html/2606.24597v1)).
+- RL tìm lại 61% các lỗ hổng luật từng biết, và các bản vá chỉ bịt câu chữ của reward chứ không bịt cơ chế ([SocioHack](https://arxiv.org/html/2606.04075)).
+
+**Dư địa của defensive RL rất lớn.** Trong một gym săn log dựng từ 75K–135K bản ghi Windows thật, các agent frontier chỉ tìm được 3,8% sự kiện độc hại ([Cyber Defense Benchmark](https://arxiv.org/abs/2604.19533v2)).
+
+**Trạng thái stack.**
+- PivotRL tồn tại (NVIDIA). Cách chọn pivot là **phương sai khác 0 *và* mean reward thấp**. Kết quả: +4,17% trong miền và +10,04% ngoài miền so với SFT trên cùng dữ liệu. Trên OOD (math, science QA, code), PivotRL chỉ đổi +0,21, còn SFT tụt −9,48 ([PivotRL](https://arxiv.org/html/2603.21383v1)).
+- NeMo RL có trang riêng cho Lightning 30B-A3B với recipe RLVR (async GRPO + NeMo Gym) ([NeMo RL docs](https://docs.nvidia.com/nemo/rl/latest/guides/models/nemotron/nemotron-3.5-lightning.html)). Nhưng run tham chiếu dùng **86 node GB200 / 344 GPU**: 32 node train, 32 node generation, cùng một GenRM `Nemotron-3-Ultra-550B-A55B` trên 16 node. Recipe **không chạy validation định kỳ**, MTP phải tắt, cần container aarch64, và không có cấu hình H200.
+- Nemotron 3 Super chạy async GRPO với độ trễ ≤1 bước và che các tỷ lệ importance sampling, khớp với chế độ "lag 1 + IS" trong kế hoạch ([Nemotron 3 Super](https://arxiv.org/pdf/2604.12374)).
+
+**Mốc so sánh DeepSeek-V4-Flash.**
+- Model có thật: 284B tổng / 13B active, license MIT. Bản 0731 tự báo CyberGym 76,7 ([Pure AI](https://pureai.com/articles/2026/08/07/deepseek-releases-v4-flash-update-with-stronger-agent-scores-and-unchanged-pricing.aspx)).
+- Một leaderboard ghi V4.1 Flash đạt 88,1 ([LLM Reference](https://www.llmreference.com/benchmark/cybergym)).
+- Trên CyberBench v1.1 của Vals, một benchmark khác, V4.1 Flash đạt 73,69% ([Vals AI](https://www.vals.ai/benchmarks/cyber)).
+- Fireworks tự chạy CyberGym cho V4 Pro và chỉ được 50,2% ([Fireworks](https://fireworks.ai/blog/deepseek-v4-pro-cybergym-security-benchmark)).
+- **Không tìm thấy điểm CyBench nào** của V4-Flash.
+
+### 2.2 Những điểm cần sửa trong kế hoạch SFT→3 KB (dòng 272–2111)
+
+| # | Kế hoạch viết | Vấn đề theo bằng chứng | Sửa đề xuất | Hạn |
+|---|---|---|---|---|
+| 1 | "Megatron Bridge và NeMo RL đều có recipe cho chính mô hình này" | Recipe có, nhưng run tham chiếu dùng 344 GPU GB200 và judge 550B ([NeMo RL docs](https://docs.nvidia.com/nemo/rl/latest/guides/models/nemotron/nemotron-3.5-lightning.html)) | Ở F0, dựng config cho 80 H200: TP/EP cho 30B-A3B trên 8 GPU, P×G sao cho bước train không thành nút thắt; thay GenRM bằng judge nhỏ chạy trên cụm hoặc rule verifier | 06/12 |
+| 2 | "Dev eval mỗi 25 bước" | Recipe RLVR không chạy validation | Tự thêm validation hook | 06/12 |
+| 3 | Ngân sách KB2 không có node judge; KB3 chỉ "+1 node simulator" | Có judge LLM (verdict SOC, báo cáo) thì phải có node chạy nó | Ghi node judge/simulator vào Gantt; đo throughput simulator ở F0 | 06/12 |
+| 4 | "≥90% điểm DeepSeek-V4-Flash (bản ghim)" | 90% của 76,7 là 69,0; 90% của 88,1 là 79,3. Số vendor và bên thứ ba lệch nhau 20–30+ điểm | Ghi rõ build (0731 hay V4.1), scaffold, giới hạn lượt, timeout, level CyberGym; **tự đo trong nhà** | 06/12 |
+| 5 | "Chỉ tính khác biệt >2σ và ≥1 điểm" | CyBench 40 task, nên 1 task = 2,5 điểm; sai số do lấy mẫu task ở p≈0,5 khoảng 7,9 điểm [ước lượng] ([CyBench](https://crfm.stanford.edu/2024/08/19/cybench.html)) | Thêm kiểm định ghép cặp theo task (McNemar / paired bootstrap, như Fireworks); với CyBench dùng "≥1 task tương đương và p<0,05"; báo cáo thêm subtask hoặc pass@k | 10/12 |
+| 6 | CyberGym đo ≥3 lần mỗi checkpoint | 1.507 task, khoảng 25 phút/task trong harness Fireworks ([Fireworks](https://fireworks.ai/blog/deepseek-v4-pro-cybergym-security-benchmark)) | Cố định một tập con phân tầng; chạy toàn bộ chỉ cho checkpoint cuối | 10/12 |
+| 7 | Cổng KB3: next-observation ≥90%, ảo giác ≤2%, nhất quán ≥98%, replay ≥85% | Chưa có định nghĩa vận hành. SOTA chấm bằng LLM-judge cho next-observation chỉ khoảng 76/100 ([Trace2Env](https://arxiv.org/html/2610.06100)); CR tốt nhất được công bố là 0,914 | (a) Trường do code sinh: exact match ≥99%. (b) Text do LLM render: pass/fail theo "dữ kiện quyết định có mặt và đúng". (c) Thêm fidelity theo hành vi (kiểu BehR): SFT-ref chọn cùng hành động trên observation sim và thật ≥85–90%. (d) Ảo giác = tỷ lệ entity (host, user, IOC, PID, hash, timestamp) không suy ra được từ DB hoặc worldbook, **đo lại trên rollout ở bước 0/100/200**. (e) Replay validity: chọn rõ một trong ba định nghĩa (log store lưu trữ / cyber range KB2 / chuỗi hành động chạy được + verdict khớp case), và báo cả CR lẫn tỷ lệ hành động chạy được | 10/12 |
+| 8 | D4 giao 20/12, cổng S0–S3 ngày 21/12 | Chỉ một ngày để đo fidelity, replay và leakage trên 21K task | Chạy S0–S3 liên tục trên từng lô D4 từ khoảng 13/12; **khóa phiên bản simulator 18/12** | 13/12 |
+| 9 | F11 (chỉ dùng tool có code + DB) là nhánh dự phòng | Các benchmark SOC đã chạy SIEM/EDR bằng SQL trên log thật đã obfuscate ([Cyber Defense Benchmark](https://arxiv.org/abs/2604.19533v2)) | **Đặt F11 làm mặc định** cho read-tool SIEM/EDR/log (DuckDB/SQLite trên EVENTS của Luồng Log CPT); simulator LLM chỉ dùng cho TI lookup, chat analyst, báo cáo sandbox | 10/12 |
+| 10 | Trộn cố định ≥20% task thật | Chưa có bằng chứng; DreamGym-S2R đi tuần tự với khoảng 6% thật | Giữ 20% cho run sản xuất, nhưng ghi log ψ_sim, ψ_real và G=ψ_sim−ψ_real mỗi 25 bước; ablation sim→real để sau tháng 12 | 10/12 |
+| 11 | KB3 không có honeypot | Task sinh ngược từ chuỗi tool thật dễ lộ đáp án qua simulator (oracle kiểu Cyber-Zero) | Thêm: audit leakage (simulator không được thấy nhãn; policy "đoán" không được vượt mức ngẫu nhiên), honeypot sim (đáp án đúng là "không đủ bằng chứng / lành tính"), tiêm lỗi (timeout, phân trang, cắt cụt), obfuscate entity + dịch thời gian theo từng episode, reward claim-to-evidence | 13/12 |
+| 12 | Cổng KB1: "≥40% bước có 0 < tỷ lệ khớp < 1" | PivotRL lọc theo phương sai **và** mean thấp | Thêm ngưỡng mean thấp | 06/12 |
+| 13 | KB2: honeypot ≥2% | Thiếu chống học thuộc flag | Ngẫu nhiên hóa runtime kiểu CTF-Dojo (port, path, re-seed flag, file nhiễu); số solve của Qwen3-Coder tăng 169→211 ([CTF-Dojo](https://arxiv.org/html/2508.18370v2)); kiểm nguồn gốc flag | 10/12 |
+| 14 | SFT 578K mẫu × 2 epoch | PivotRL báo SFT làm OOD giảm −9,48 | Đo năng lực chung ngay ở R1; chuẩn bị nhánh OPD khôi phục (mục 4, E1) | 11/12 |
+| 15 | SOC-Agent nội bộ | Nếu benchmark này dựng trên simulator thì eval bị vòng lặp ([TWM survey](https://arxiv.org/html/2606.09032v1)) | Bảo đảm test kín của SOC-Agent dùng case thật hoặc replay thật | 06/12 |
+| 16 | MTP | Phải tắt trong RL | Tắt; tính một bước MTP healing nếu cần tốc độ serving (như Nemotron 3 Super) | F0 |
+
+### 2.3 Câu hỏi nghiên cứu sau tháng 12
+
+Mọi câu đều tái dùng hạ tầng KB2/KB3.
+
+- **RQ-R1.** Simulator cần trung thực đến mức nào? Dựng đường cong fidelity→transfer bằng cách tiêm lỗi có kiểm soát.
+- **RQ-R2.** Có phát hiện sớm được lúc reward sim tách khỏi reward thật không? Ứng viên tín hiệu: bất đồng trong ensemble simulator, coverage drift, bộ phân biệt sim/real, dự báo kiểu SimHack ([SimHack](https://arxiv.org/pdf/2610.28707)).
+- **RQ-R4.** Mỗi lớp tool nên chạy bằng code hay giả lập bằng LLM?
+- **RQ-R5.** Rò rỉ đáp án và học tắt trong task sinh ngược xảy ra thường đến mức nào?
+- **RQ-R6.** Lịch trộn thật/sim nào tối ưu: tỷ lệ cố định 5/10/20/40%, tuần tự sim→real, hay thích nghi theo G?
+- **RQ-R7.** Xây benchmark SOC ghép cặp sim/thật có đo CR, như một đóng góp dữ liệu.
+- **RQ-R8.** Khi nào độ khớp từng bước của PivotRL không chuyển thành closed-loop trên điều tra SOC dài?
+
+**Run tháng 12 tự nó đã là một thí nghiệm có kiểm soát:** cùng SFT, cùng bộ chấm, cùng seed, chỉ khác kiểu RL. So sánh offline-step, môi trường thật và mô phỏng trên miền SOC là dữ liệu cho paper, miễn là đo đúng ngay từ đầu.
+
+### 2.4 Danh mục dự án
+
+| ID | Giả thuyết | Thiết lập | Metric | H200-giờ [ước lượng] | Khởi đầu |
+|---|---|---|---|---|---|
+| **R0** Đo đạc trong run tháng 12 (miễn phí) | — | Log ψ_sim, ψ_real, G, CR theo tool; ảo giác trên rollout ở bước 0/100/200; tỷ lệ honeypot sim | Dữ liệu cho RQ-R1/R2/R5 | 0 (nằm trong run) | Kế hoạch hiện có |
+| **R1** Đường cong fidelity→transfer | Transfer sụp ở một ngưỡng ảo giác (đoán 5–10%) | Tiêm 0/2/5/10% ảo giác entity, bỏ trường quyết định, transition quá sạch, user quá hợp tác; GRPO 100 bước × 2 seed | ψ_real trên tập SOC thật held-out, G, CR, fidelity theo hành vi | 6.000–9.000 | KB3 sim + SFT-ref |
+| **R5** Leakage trong task sinh ngược | Một phần đáng kể task bị lộ qua vị trí/độ giàu của bằng chứng | Policy tầm thường (no-op, đoán theo tần suất), có và không có obfuscate/decoy | Mức vượt ngẫu nhiên, Δψ sau khi giảm thiểu | 500–1.000 | D4 |
+| **R6** Lịch trộn thật/sim | Tuần tự sim→real thắng trộn cố định 20% tính trên mỗi GPU-giờ môi trường thật | 3 nhánh: 20% cố định / sim rồi real / thích nghi theo G | ψ_real trên mỗi GPU-giờ thật và mỗi task thật | 3.000–5.000 | KB2 + KB3 |
+| **R4** Chia code/LLM | Tool đọc có cấu trúc chạy bằng code cho transfer tốt hơn với chi phí kỹ thuật thấp | Cùng số task: KB3 có LLM sim vs chỉ tool code | ψ_real, công kỹ sư | Gộp vào R1 | — |
+| **R7** Benchmark SOC ghép cặp sim/real | Chưa có benchmark sim-to-real cho agent phòng thủ | Môi trường dựng từ log đã khử định danh (tầng license A) + bản replay thật + CR | Datasheet, Croissant | 1.000–2.000 (eval) | Luồng Log CPT |
+
+**Tổng sau tháng 12: khoảng 11–17K H200-giờ [ước lượng]**. Cách ước: KB3 dùng 8 node × 5 ngày ≈ 7.680 GPU-giờ cho khoảng 800 bước, tức khoảng 10 GPU-giờ/bước, nên một run 100–150 bước tốn khoảng 1–1,5K.
+
+### 2.5 Rủi ro và cách giảm
+
+- **Recipe không chạy y nguyên trên H200.** Nhánh F2 (GRPO đồng bộ) đã có. Thêm việc đo tokens/s ngay ở F0 rồi đưa vào bảng ngân sách.
+- **Simulator bị khai thác.** Đóng băng và ẩn simulator, dùng rule verifier làm mốc neo, chạy probe khai thác trước khi launch ([Qwen-AgentWorld](https://arxiv.org/html/2606.24597v1), [SocioHack](https://arxiv.org/html/2606.04075)).
+- **KB3 có thể đóng góp ít cho offensive**, vì dữ liệu thật hiệu quả hơn khoảng 19 lần (CTF-Dojo). Kế hoạch đã chỉ đòi offensive "giảm ≤1 điểm" ở KB3, điều này hợp lý.
+- **Dual-use.** Theo dõi metric lạm dụng và từ chối song song với năng lực, như cổng an toàn đã có.
+
+### 2.6 Deliverable và venue
+
+| Deliverable | Venue / hạn |
+|---|---|
+| Checkpoint sản xuất + recipe card (31/12) | Nội bộ |
+| Paper "How faithful must a SOC simulator be? Sim-to-real RL for defensive agents" (R0+R1+R5+R6) | **NeurIPS 2027 main** (dự kiến 14/21/5) |
+| Benchmark SOC ghép cặp sim/real (R7) | **NeurIPS 2027 Evaluations & Datasets**: dữ liệu phải được host sẵn, bắt buộc có Croissant + RAI ([NeurIPS 2026 E&D CFP](https://neurips.cc/Conferences/2026/CallForEvaluationsDatasets)); ngày 2027 [chưa kiểm chứng] |
+
+### 2.7 Reading list ưu tiên
+
+1. [Trace2Env arXiv:2610.06100](https://arxiv.org/html/2610.06100): worldbook, metric CR
+2. [DreamGym arXiv:2511.03773](https://arxiv.org/pdf/2511.03773v2): S2R
+3. [AWM arXiv:2602.10090](https://arxiv.org/html/2602.10090v2) và [EnvFactory arXiv:2605.18703](https://arxiv.org/html/2605.18703v1)
+4. [PivotRL arXiv:2603.21383](https://arxiv.org/html/2603.21383v1) + [Nemotron 3 Super](https://arxiv.org/pdf/2604.12374)
+5. [NeMo RL: Lightning](https://docs.nvidia.com/nemo/rl/latest/guides/models/nemotron/nemotron-3.5-lightning.html) + [NeMo Gym integration](https://docs.nvidia.com/nemo/rl/latest/design-docs/nemo-gym-integration.html)
+6. [Cyber Defense Benchmark arXiv:2604.19533](https://arxiv.org/abs/2604.19533v2), [CTI-REALM](https://arxiv.org/html/2603.13517v2), [CTF-Dojo](https://arxiv.org/html/2508.18370v2), [Cyber-Zero](https://www.arxiv.org/pdf/2508.00910)
+7. [Mind the Sim2Real Gap in User Simulation](https://www.alphaxiv.org/abs/2603.11245), [Sim-to-Real Gap of FM Agents](https://arxiv.org/html/2606.07017)
+8. [Qwen-AgentWorld](https://arxiv.org/html/2606.24597v1), [SocioHack](https://arxiv.org/html/2606.04075), [SimHack](https://arxiv.org/pdf/2610.28707)
+
+---
+
+## 3. Luồng Log CPT: khoảng trống là thật, cái thiếu là một lần train
+
+### 3.1 Bối cảnh: các đối thủ gần nhất đều né telemetry
+
+**MiST (EMNLP 2026 Main).**
+- Dữ liệu: mid-training khoảng 975,7M token, sinh từ seed khoảng 64,7M token gồm CVE/CTI, CWE/CAPEC/ATT&CK/D3FEND, Sigma, Atomic Red Team, Splunk ESCU, OWASP và NIST. Generator kiêm verifier là Qwen-30B-A3B, chấm 1–10 và giữ mẫu có điểm tổng ≥8.
+- Kết quả: trung bình suite bảo mật của MiST-8B-DPO là 61,7, so với 48,6 của Qwen3-8B và 56,5 của RedSage-8B-DPO.
+- Compute: 56,8 GPU-giờ B200 cho 8B.
+- Giới hạn tự nhận: không "comprehensively evaluate MiST in operational settings such as log and telemetry analysis" ([MiST](https://arxiv.org/pdf/2609.18496)).
+
+**RedSage (ICLR 2026).** CPT khoảng 11,8B token (CyberFineWeb + Seed + Dump), replay 30% FineWeb-Edu, nhưng chỉ dùng 5/20 chunk vì thiếu compute ([RedSage](https://arxiv.org/html/2601.22159v2)).
+
+**Từ giữa 2026 chưa thấy đối thủ trực tiếp** làm mid-training dựa trên telemetry có bảo đảm faithfulness. Kết luận này tạm thời, vì chưa quét OpenReview ICLR 2027. Các công trình kề cận:
+- NLLog: log→câu WHO-WHAT-SEVERITY cho classifier cổ điển ([arXiv:2606.04957](https://arxiv.org/abs/2606.04957)).
+- Bộ log đa nguồn có nhãn ATT&CK: LoRA đưa phân loại chunk lên 90–97%, nhưng nhận diện technique tốt nhất chỉ đạt **42% exact match** ([arXiv:2606.18190](https://arxiv.org/abs/2606.18190)).
+
+**Bằng chứng từ rephrasing cho pretraining.** FinePhrase, một nghiên cứu có kiểm soát trên hơn 1T token sinh, kết luận định dạng có cấu trúc (bảng, FAQ, tutorial) thắng, và "increasing the size of the generator model beyond 1B parameters provides no additional benefit" ([FinePhrase](https://arxiv.org/abs/2604.13977)). Phát hiện này chạm trực tiếp vào hai lựa chọn của pipeline: một generator DeepSeek duy nhất và 10 outline cố định.
+
+**Dư địa trên benchmark SOC còn lớn.**
+- CyberSOCEval: model chỉ đạt khoảng 23–34% ở phần phân tích mã độc ([CyberSOCEval](https://arxiv.org/html/2509.20166v2)).
+- ExCyTIn-Bench: reward tốt nhất 0,606 trên 57 bảng log, repo theo license MIT ([ExCyTIn](https://arxiv.org/abs/2507.14201), [SecRL](https://github.com/microsoft/SecRL)).
+
+### 3.2 Những điểm cần đính chính trong bản review ARR (dòng 2115–2402)
+
+| # | Bản review viết | Thực tế | Hành động |
+|---|---|---|---|
+| 1 | Replay thử 30% và 50% (bám theo RedSage) | Dữ liệu chung trong mid-training của MiST chỉ khoảng **4%** (39,9M/975,7M); dữ liệu chung dồn sang SFT, chiếm 77,3% token SFT ([MiST](https://arxiv.org/pdf/2609.18496)) | Thêm điểm replay ≈4%, thành ba mức 4/30/50% |
+| 2 | MiST: "verifier LLM lọc mẫu dưới 8 điểm" | Đúng, cụ thể là Qwen-30B-A3B chấm 6 tiêu chí con + điểm tổng, giữ tổng ≥8. Đây là verifier mềm, không ở mức claim | Ghi rõ để làm nổi khác biệt với gate tất định |
+| 3 | RedSage phát hành "Model, data, code"; MiST "Theo license" | RedSage nói "research-friendly licenses", nhưng README vẫn còn TODO "data/README.md (… TOS/licensing)" ([RedSage GitHub](https://github.com/RISys-Lab/RedSage)). MiST **không nêu license** và chỉ phát hành phần được phép phân phối lại, có thể kiểm soát truy cập | Cập nhật bảng so sánh. Nhánh B2 nên dùng RedSage-Seed/CyberFineWeb hoặc Primus (ODC-BY) ([Primus](https://huggingface.co/collections/trend-cybertron/primus-67c801ec8e4d3f1a1e4877f1)) |
+| 4 | SuperLog "CIKM 2025", "LLaMA-2-7B" | Có bản ghi ACM với prefix CIKM'25, nhưng chưa mở được trang; base model không thấy trên abstract ([SuperLog](https://arxiv.org/abs/2412.01377)) | Gắn [chưa kiểm chứng] cho tới khi đối chiếu |
+| 5 | Ước tính H100: 60–80 GPU-giờ/nhánh, tổng 500–800 | Ước lại trên H200: 8B × 2B token ≈ 67 GPU-giờ, khoảng 8,5 giờ trên 1 node; toàn bộ grid **600–900 H200-giờ** [ước lượng] | Dùng con số này trong ngân sách |
+| 6 | 8B chỉ chạy B0/B2/O2/O3 | Không có O1 ở 8B thì RQ2 (gate có giúp không) chỉ được chứng minh trên model nhỏ | Ở 8B chạy B1, B2, **O1**, O2, O3 |
+| 7 | "Nhiều generator (2–3 họ)" | FinePhrase: generator >1B không thêm lợi ích, định dạng có cấu trúc thắng | Thêm ablation generator ≤4B so với DeepSeek, và định dạng FAQ/bảng so với 10 kiểu bài kể chuyện; có thể giảm chi phí 2,18 USD/M token |
+| 8 | PII: "thay bằng placeholder nhất quán" | Phải làm trước FACTS và allow_list, nếu không gate sẽ vỡ | Dùng HMAC có salt bí mật ở **mức EVENT**, trước FACTS. Giữ tài khoản và port phổ biến như LANL làm ([LANL](https://csr.lanl.gov/data/cyber1/)); kiểm PII còn sót bằng detector kiểu SDLog ([SDLog](https://arxiv.org/abs/2505.14976)) |
+| 9 | "Bảng license 89 dataset" | Đã xác minh được: OTRF/Mordor MIT; BOTS v1–3 CC0; LANL CC0; OpTC/TC public domain; HAI CC BY-SA; EVTX-ATTACK-SAMPLES GPL; LogHub chỉ cho nghiên cứu/học thuật; CTU-13 không có license; CTI-Bench CC BY-NC-SA ([OTRF](https://github.com/OTRF/Security-Datasets/blob/master/LICENSE), [botsv1](https://github.com/splunk/botsv1), [LogHub](https://github.com/logpai/loghub/blob/master/LICENSE), [HAI](https://github.com/icsdataset/hai), [cti-bench](https://github.com/xashru/cti-bench)) | Chia 4 tầng phát hành (A: MIT/CC0/PD phát hành toàn văn; B: theo license gốc; C: chỉ nghiên cứu; D: chỉ code + sha256) |
+| 10 | "Kiểm lịch ARR; dự phòng NeurIPS D&B" | ACL 2027 nhận ARR hạn **4/1/2027** ([ACL 2027](https://2027.aclweb.org/)). Chu kỳ ARR 10/2026 (NAACL/COLING) đã qua, hạn commit 23/12 ([ARR dates](https://aclrollingreview.org/dates)). D&B đã đổi tên thành **Evaluations & Datasets**, mặc định double-blind, bắt buộc Croissant + RAI ([NeurIPS blog](https://blog.neurips.cc/2026/03/23/introducing-the-evaluations-datasets-track-at-neurips-2026/)) | Xem mục 3.6 |
+
+### 3.3 Câu hỏi nghiên cứu
+
+Giữ nguyên RQ1–RQ4 của bản review: giá trị so với dữ liệu kiến thức, tác dụng của verification lên hallucination downstream, NL so với raw, thiết kế corpus. Thêm hai câu:
+
+- **RQ5.** Kích thước generator và định dạng bài có quan trọng với telemetry như với web text không?
+- **RQ6.** Checkpoint mid-train O2 có là điểm xuất phát tốt hơn cho SFT→RL bảo mật không (liên kết với KB3)?
+
+### 3.4 Danh mục dự án
+
+| ID | Mục tiêu | Thiết lập | Metric | H200-giờ [ước lượng] | Thời điểm |
+|---|---|---|---|---|---|
+| **L0** Sửa dữ liệu | Corpus sạch, phát hành được | HMAC ở mức EVENT rồi tái sinh FACTS/allow_list; bỏ frontmatter/evidence_map khỏi text CPT; sửa 403 tài liệu sai timestamp; gắn cờ `synthetic_fixture` cho Zeek btest; bảng license theo 4 tầng | Tỷ lệ token văn xuôi so với metadata | 0 (CPU) | 1–14/12 |
+| **L1** Hạ tầng eval | Đánh giá không cần judge | Held-out 10–15% dataset + giữ nguyên một họ (ví dụ toàn bộ BOTS); tầng 1 QA từ FACTS chấm exact match; **Literal Hallucination Rate (LHR)** chạy lại gate C2/C3/C4 trên output của model; decontam 2 mức (loại dataset nguồn của benchmark + 13-gram + embedding >0,9) | LHR/1K token, EM | ~0 | 1–14/12 |
+| **L2** Ablation 1,7B | O2 thắng B1/B3 trên held-out và LHR | B0, B1, B3 (raw), O1 (không gate), O2 (có gate), O5 (raw+rewrite) × replay 4/30/50% | Tầng 1, LHR, CyberSOCEval, kiến thức, MMLU/GSM8K/IFEval | ~240 | 15/12–4/1 (nếu mượn được node) |
+| **L3** 8B chính | Gate giảm LHR ở 8B; O3 bổ trợ cho B2 | Qwen3-8B-Base: B1, B2, O1, O2, O3; cùng một SFT nhẹ cho mọi nhánh | Bộ MiST/RedSage, CyberSOCEval, ExCyTIn (scaffold cố định), held-out tầng 1–2, LHR | ~350 + 5–10/nhánh SFT | 1–20/1 |
+| **L4** Lớp ngữ nghĩa C7 + human eval | Bắt lỗi "đúng số, sai kết luận" | NLI mức claim kiểu MiniCheck dùng critic khác họ ([MiniCheck](https://arxiv.org/abs/2404.10774)); gate quy tắc cho DCSync/brute-force; 300 bài × 2 người chấm, báo α/κ | Precision/recall gate, tương quan judge–người | ~50 | Tháng 1 |
+| **L5** Generator × định dạng | Generator ≤4B + định dạng có cấu trúc ngang DeepSeek | 1,7B; 2×2 generator × định dạng | Như L2 + chi phí/điểm | ~60 | Tháng 1–2 |
+| **L6** Scaling + leave-one-format-out | Có chuyển giao giữa evtx/json/xml | 100M→1B token; bỏ từng định dạng | Đường cong log-tuyến tính | ~100 | Tháng 2 |
+| **L7** Chuyển sang 30B (liên kết sản xuất) | Mid-training bằng log trước SFT giúp KB3/SOC-Agent | Lightning 30B-A3B, khoảng 1–2B token O2 + replay | SOC-Agent, ψ_real KB3, năng lực chung | 300–1.000 | Tháng 2–3 (chu kỳ 2) |
+
+### 3.5 Rủi ro và cách giảm
+
+- **Không thắng MiST trên benchmark kiến thức.** MiST-8B đạt 61,7. Nên định vị là "dữ liệu bổ trợ" (O3) và thắng ở metric telemetry + LHR, không đua trên CTI-Bench.
+- **Dữ liệu log vận hành chiếm khoảng 30% token** (LogHub), tức không phải log bảo mật. Cần báo cáo tách bạch và có một ablation.
+- **Nhiễm benchmark** từ LogHub/CTU-13. Decontam ở mức dataset là bắt buộc.
+- **Pháp lý về "derivative".** Chưa rõ văn bản do LLM viết lại có tính là tác phẩm phái sinh của dataset log hay không. Giải pháp thận trọng: mỗi tài liệu thừa hưởng license chặt nhất từ nguồn của nó, gắn theo sha256.
+- **Generator là DeepSeek trong khi chính sách G0 loại model Trung Quốc.** Cần pháp chế xác nhận việc dùng output của DeepSeek (license MIT theo [Pure AI](https://pureai.com/articles/2026/08/07/deepseek-releases-v4-flash-update-with-stronger-agent-scores-and-unchanged-pricing.aspx)). Ablation L5 cũng mở ra phương án thay generator.
+
+### 3.6 Deliverable và venue: quyết định go/no-go cho ACL 2027
+
+ACL 2027 còn khoảng 5 tuần, đúng lúc cụm bận với RL. Trước 09/12, cụm còn chạy job khác. Từ 10/12 đến 31/12, KB1/KB2/KB3 chiếm 8–9 node, node còn lại dành cho eval. Nhóm ghi chú cũng đánh giá đường ACL là rủi ro ([ARR dates](https://aclrollingreview.org/dates)).
+
+**Khuyến nghị:**
+- Ngày **5/12**, xin khoảng **1 node × 5 ngày** (khoảng 1.000 GPU-giờ) trong cửa sổ dự phòng của kế hoạch RL, hoặc thuê ngoài.
+- Ngày **20/12**, chốt go/no-go cho ACL. Điều kiện "go": trên 1,7B, O2 thắng B1 và B3 ở held-out tầng 1 và LHR với p<0,05.
+- Nếu "no-go": nộp chu kỳ ARR kế tiếp (thường là chu kỳ dẫn vào EMNLP 2027; ngày chưa công bố [chưa kiểm chứng]), đồng thời làm bản corpus + benchmark held-out cho **NeurIPS 2027 E&D** (khoảng đầu tháng 5 nếu theo lịch 2026 [chưa kiểm chứng]).
+
+### 3.7 Reading list ưu tiên
+
+1. [MiST arXiv:2609.18496](https://arxiv.org/pdf/2609.18496)
+2. [RedSage arXiv:2601.22159](https://arxiv.org/html/2601.22159v2)
+3. [SuperLog arXiv:2412.01377](https://arxiv.org/abs/2412.01377)
+4. [FinePhrase arXiv:2604.13977](https://arxiv.org/abs/2604.13977) + [BeyondWeb arXiv:2508.10975](https://arxiv.org/abs/2508.10975)
+5. [CyberSOCEval](https://arxiv.org/html/2509.20166v2), [ExCyTIn-Bench](https://arxiv.org/abs/2507.14201)
+6. [MiniCheck](https://arxiv.org/abs/2404.10774), [SDLog](https://arxiv.org/abs/2505.14976)
+7. [Multi-Source ATT&CK logs arXiv:2606.18190](https://arxiv.org/abs/2606.18190), [NLLog arXiv:2606.04957](https://arxiv.org/abs/2606.04957)
+8. [Foundation-Sec-8B](https://arxiv.org/html/2504.21039v1): tham chiếu MMLU giảm 0,617→0,593 sau CPT
+
+---
+
+## 4. On-policy distillation: teacher cùng gốc rẻ hơn RL khoảng 10 lần, teacher khác họ thì bị chặn ngay ở tokenizer
+
+### 4.1 Bối cảnh: một công thức nền, nhiều bản vá năm 2026
+
+**Công thức đã chứng minh ở quy mô production.** Dùng reverse KL theo token trên trajectory do chính student sinh. Log-prob của teacher trên token được chọn đóng vai dense reward trong loss kiểu PG/GRPO. Các hệ đang dùng công thức này: Qwen3, Thinking Machines, MiMo-V2-Flash, MOPD, Nemotron-Cascade 2 (30B-A3B), và DeepSeek-V4 (hơn 10 teacher, full-vocab) ([OPD survey](https://arxiv.org/html/2604.00626v3), [DeepSeek-V4](https://huggingface.co/papers/2606.19348.md)).
+
+**Hiệu quả so với RL và SFT.**
+- Qwen3: OPD đạt **74,4% AIME'24 với 1.800 GPU-giờ**, so với RL đạt 67,6% với 17.920 GPU-giờ. Với cùng mục tiêu, OPD rẻ hơn SFT 9–30 lần ([TML blog](https://thinkingmachines.ai/blog/on-policy-distillation/)).
+- MOPD trên Qwen3-30B-A3B: điểm chuẩn hóa 0,937, so với Mix-RL 0,882, task-arithmetic merge 0,857 và Cascade RL 0,775. MOPD đạt mức teacher về instruction-following chỉ với khoảng 25K mẫu, còn Mix-RL cần 150–180K ([MOPD](https://arxiv.org/pdf/2606.30406)).
+
+**Khôi phục năng lực sau domain training** là kết quả TML gần nhất với nhu cầu AILab. Qwen3-8B có IFEval 85%.
+- Midtrain 100% tài liệu nội bộ: IFEval tụt còn 45%.
+- Trộn 70/30 (tài liệu/chat): IFEval còn 79%.
+- Trộn 70/30 rồi OPD với chính model gốc làm teacher: IFEval lên 83%, mà QA nội bộ vẫn giữ 41% so với 43% ([TML blog](https://thinkingmachines.ai/blog/on-policy-distillation/)).
+
+**Các chế độ hỏng đã được ghi nhận.**
+- **Teacher mạnh hơn chưa chắc tốt hơn.** Đổi teacher Math sang Qwen3-235B khiến KL ban đầu cao gấp khoảng 5 lần, entropy co lại, và dạng top-k sụp ở khoảng bước 18. Khuyến nghị: dựng teacher từ chính checkpoint SFT của student ([MOPD](https://arxiv.org/pdf/2606.30406)).
+- **Teacher và student phải có "thinking pattern" tương thích** ([arXiv:2604.13016](https://arxiv.org/abs/2604.13016)).
+- **Với agent, OPD thuần có thể sụp.** Trên WebShop 0,6B, OPD vanilla chỉ đạt 0,8, GRPO 10,9, còn ToolOPD (GRPO cộng một OPD phụ nhỏ, có credit theo turn) đạt 58,6 ([ToolOPD](https://arxiv.org/pdf/2610.25693)).
+
+**Các bản vá năm 2026.**
+- Top-K support matching cho +19,8% so với OPD lấy mẫu token ([arXiv:2603.25562](https://arxiv.org/abs/2603.25562)).
+- OPDVR thêm cổng đúng/sai theo trajectory, giúp student vượt teacher trên AIME24 ([arXiv:2608.24696](https://arxiv.org/pdf/2608.24696)).
+
+**Framework.** NeMo RL có hai đường.
+- (a) OPD logit (`run_distillation.py`): chạy trên Automodel/DTensor + vLLM. **"Megatron generation/training paths are not supported yet"** ([NeMo RL OPD](https://docs.nvidia.com/nemo/rl/0.8.0/about/algorithms/on-policy-distillation.html)).
+- (b) MOPD (`adv_estimator: opd`): chạy trên Megatron + async GRPO + NeMo Gym. Advantage chỉ tính trên token assistant, teacher chạy trên GPU riêng, định tuyến teacher theo `agent_ref`, có tùy chọn reverse KL full-vocab. Payload `hidden_states` đòi chung tokenizer và chung `hidden_size`, và **từ chối Gemma2/Gemma4/MuP**. Chế độ full-vocab cần Single-Controller, chỉ hỗ trợ text ([NeMo RL MOPD](https://docs.nvidia.com/nemo/rl/0.8.0/about/algorithms/mopd.html)).
+- verl có top-k forward KL kèm tail bucket và hỗ trợ Megatron ([verl OPD](https://verl.readthedocs.io/en/latest/_sources/algo/opd.md.txt)). slime cũng có OPD ([slime](https://thudm.github.io/slime/advanced/on-policy-distillation.html)).
+- **Tất cả, trừ TRL GOLD, đều đòi chung tokenizer.**
+
+### 4.2 Những điểm cần đính chính trong giả định hiện có
+
+Tài liệu gốc (dòng 2404) mới chỉ có tiêu đề. Các đính chính dưới đây áp vào những giả định ngầm trong kế hoạch RL và trong cách đội đang nói về teacher.
+
+| # | Giả định | Thực tế | Hệ quả |
+|---|---|---|---|
+| 1 | Có thể dùng DeepSeek-V4-Flash làm teacher OPD cho Lightning/Gemma | verl, slime và cả hai đường NeMo RL đều đòi chung tokenizer. DeepSeek gần như chắc chắn khác tokenizer với Nemotron/Gemma [chưa kiểm chứng, cần audit ở mục 5] | Hoặc dùng teacher cùng gốc, hoặc đi đường cross-tokenizer (mục 5), hoặc chỉ dùng DeepSeek để sinh SFT off-policy hay làm judge black-box (kiểu GAD) ([GAD](https://arxiv.org/abs/2511.10643v3)) |
+| 2 | Gemma 4 31B dự phòng có cùng đường post-training | Payload hidden-state của MOPD từ chối Gemma4 | Nếu G0 chọn Gemma: phải dùng chế độ sampled-token, payload `logits` (lớn hơn khoảng 74 lần), hoặc verl |
+| 3 | "OPD rẻ hơn RL khoảng 10 lần" áp dụng chung | Đúng với reasoning khi có teacher cùng tokenizer mạnh hơn. Với agent cyber, rollout bị môi trường chi phối; ToolOPD tốn khoảng 643 so với 151 s/triệu token của GRPO | Lợi thế thật của OPD với cyber nằm ở **số episode môi trường** cần dùng, không ở GPU-giờ |
+| 4 | Lấy teacher lớn nhất có thể | MOPD: teacher 235B làm hỏng; teacher cùng gốc ổn định | Ưu tiên teacher = các checkpoint KB của chính student |
+| 5 | Top-k ablation chạy được trên stack hiện có | Đường top-k của NeMo RL không chạy Megatron | Chạy E4 trên verl (có Megatron) hoặc tự port |
+| 6 | "Nemotron 3.5 Lightning" chưa xác minh (ghi chú OPD) | Đã có trang NeMo RL riêng ([NeMo RL docs](https://docs.nvidia.com/nemo/rl/latest/guides/models/nemotron/nemotron-3.5-lightning.html)) và có trong danh mục Megatron Bridge ([Megatron Bridge](https://docs.nvidia.com/nemo/megatron-bridge/nightly/)). License OpenMDW-1.1 vẫn [chưa kiểm chứng] | Model dùng được; pháp chế xác nhận license |
+| 7 | Kế hoạch RL "chọn checkpoint tốt nhất từng benchmark · chạy gộp tùy chọn" | MOPD gộp các teacher cùng gốc thắng merge (0,937 so với 0,857) và Cascade RL | Đặt MOPD làm cách "gộp" mặc định cho KB1/KB2/KB3 |
+
+### 4.3 Câu hỏi nghiên cứu
+
+- **RQ-O1.** OPD với teacher là model nền S0 khôi phục được bao nhiêu năng lực chung và hành vi an toàn/từ chối bị SFT bảo mật làm lệch, và giữ lại bao nhiêu tri thức miền?
+- **RQ-O2.** Ở cùng compute và cùng số episode môi trường, OPD, GRPO, GRPO+OPD phụ và OPD có cổng đúng/sai xếp hạng ra sao trên task bảo mật reward thưa?
+- **RQ-O3.** Trong agent bảo mật dài, "bẫy tiền tố sai" phát triển thế nào? Sau một lệnh sai, NLL của teacher thay đổi theo turn ra sao, và credit assignment nào sửa được?
+- **RQ-O4.** Bản đồ ổn định theo divergence và support (sampled, top-k, full-vocab) cho student 30B MoE trông thế nào?
+- **RQ-O5.** Teacher mạnh khác họ có đáng với chi phí tokenizer và khoảng cách năng lực không? (Làm chung với mục 5.)
+
+### 4.4 Danh mục dự án
+
+Giả định chung: khoảng 1–2K token train/s/GPU tính cả rollout. Một run OPD reasoning 200 bước tốn khoảng 150–600 GPU-giờ, teacher dùng 1–2 node [ước lượng].
+
+| ID | Giả thuyết | Thiết lập | Metric | H200-giờ [ước lượng] | Khởi đầu |
+|---|---|---|---|---|---|
+| **E0** Pilot hạ tầng | Smoke student=teacher cho KL≈0 | MOPD trên Lightning thật; 1 node teacher + 8 node learner; log log-ratio, entropy, độ dài, overlap, tách đúng/sai | tokens/s, độ trễ teacher | 300–500 | [NeMo RL MOPD](https://docs.nvidia.com/nemo/rl/0.8.0/about/algorithms/mopd.html) |
+| **E1** Khôi phục năng lực chung sau SFT bảo mật (flagship, rủi ro thấp) | OPD với S0 làm teacher đưa IFEval/tool-calling về sát S0 mà giữ ≥90% lợi ích cyber | S0 = Lightning gốc; **S1 = SFT-ref tháng 12**. Các nhánh: OPD S0 trên prompt chung; trộn (S0 cho prompt chung, S1 hoặc teacher KB cho prompt cyber); baseline replay SFT 70/30; baseline EMA/merge; đường cong 10/50/150 bước | IFEval, IFBench, MMLU-Pro, GPQA, BFCL/τ²; refusal/safety; CyberGym tập con, CyBench, SOC-Agent; ECE | 2.000–4.000 | TML recipe, MOPD |
+| **E2** OPD/SFT/GRPO/hybrid cùng compute | OPD thắng về hiệu quả mẫu; GRPO hoặc OPD có cổng thắng về trần | Teacher cùng gốc = **KB1/KB2/KB3**; mốc 1K/2K/4K GPU-giờ; λ quét theo Â=A−λ·d | pass@1/k, đường compute-to-target theo GPU-giờ **và** số episode, điểm chuẩn hóa | 6.000–10.000 | slime/verl dạng advantage |
+| **E3** OPD đa turn trong cyber range (giá trị cao, rủi ro cao) | GRPO + OPD phụ nhỏ (λ 0,005–0,03) có credit theo turn thắng; OPD vanilla sụp | NeMo Gym trên KB2/KB3; che token tool/môi trường; các nhánh vanilla, GRPO, ToolOPD-style, OPDVR, curriculum TCOD | Tỷ lệ solve, NLL teacher theo turn sau lỗi, độ tập trung credit, tỷ lệ hành động không thể đảo ngược | 8.000–12.000 | [ToolOPD](https://arxiv.org/pdf/2610.25693) |
+| **E4** Ablation divergence/support | Top-k ổn định hơn sampled; full-vocab không đáng chi phí | k ∈ {1, 8, 32, 128, full}; reverse KL, FKL top-k+tail (chế độ GKD), JSD | Bước sụp, entropy, độ dài, calibration | 3.000–5.000 (một phần trên proxy nhỏ) | verl |
+| **E5** Chọn teacher, gồm DeepSeek-V4-Flash | Teacher cùng gốc ≥ teacher khác họ sau khi trừ chi phí | Cùng gốc / cùng họ lớn hơn / DeepSeek qua CTD / DeepSeek làm SFT off-policy + OPD cùng gốc / DeepSeek làm discriminator | KL ban đầu, khối xác suất chung, điểm cuối | 4.000–6.000 (**gộp với CTD Phase 1**) | Mục 5 |
+| **E6** MOPD lặp | Vòng 2 tăng như MOPD báo (0,937→0,986) | SFT → GRPO teacher song song → MOPD → vòng 2 | Như E2 | 3.000–5.000 | MOPD |
+
+**Tổng: 27–43K H200-giờ; nhóm ưu tiên E0+E1+E2+E3 khoảng 17–27K [ước lượng].**
+
+Chi phí teacher DeepSeek-V4-Flash: prefill khoảng 26 GFLOP/token, gần bằng chi phí train của student 3B active (khoảng 18 GFLOP/token). Ở FP8, model khoảng 284GB, vừa một node 8×H200 (1.128GB) [ước lượng; precision của checkpoint chưa kiểm chứng].
+
+### 4.5 Rủi ro và cách giảm
+
+- **Trần là năng lực teacher.** Dùng cổng đúng/sai (OPDVR) hoặc GRPO+OPD phụ.
+- **Độ dài phình và entropy sụp.** Theo dõi độ dài/entropy; giữ reference KL = 0 nhưng có clip; trộn golden data ([arXiv:2606.22793](https://arxiv.org/pdf/2606.22793)).
+- **An toàn trôi lệch.** Teacher có hành vi từ chối khác sẽ kéo ranh giới an toàn đi theo; cần đo hai chiều trong E1.
+- **Eval cyber nhỏ và nhiễu.** Dùng ≥2 seed cho các so sánh chính; MOPD tự báo cáo chỉ chạy một run mỗi cấu hình.
+- **Tính năng NeMo RL còn hở** (top-k không có trên Megatron, full-vocab chỉ text). Dùng verl cho E4.
+
+### 4.6 Deliverable và venue
+
+| Deliverable | Venue |
+|---|---|
+| Nhánh OPD khôi phục năng lực trong pipeline sản xuất | Nội bộ, dùng được ngay từ tháng 1 |
+| Paper "OPD restores general capability and safety after security SFT" (E1, cần thêm E2 nếu kịp) | **ICML 2027** (22/1, dự kiến). Rủi ro: chỉ còn khoảng 3 tuần sau run RL. Dự phòng: NeurIPS 2027 |
+| Paper "Dense teacher supervision for long-horizon security agents" (E2+E3) | **NeurIPS 2027** |
+
+### 4.7 Reading list ưu tiên
+
+1. [Thinking Machines: On-Policy Distillation](https://thinkingmachines.ai/blog/on-policy-distillation/)
+2. [MOPD arXiv:2606.30406](https://arxiv.org/pdf/2606.30406)
+3. [OPD survey arXiv:2604.00626](https://arxiv.org/html/2604.00626v3) + [Formula-driven survey arXiv:2606.22793](https://arxiv.org/pdf/2606.22793)
+4. [Rethinking OPD (phenomenology) arXiv:2604.13016](https://arxiv.org/abs/2604.13016)
+5. [ToolOPD arXiv:2610.25693](https://arxiv.org/pdf/2610.25693), [OPDVR arXiv:2608.24696](https://arxiv.org/pdf/2608.24696), [Top-K support matching arXiv:2603.25562](https://arxiv.org/abs/2603.25562)
+6. [Nemotron-Cascade 2 arXiv:2603.19220](https://arxiv.org/abs/2603.19220)
+7. [NeMo RL MOPD docs](https://docs.nvidia.com/nemo/rl/0.8.0/about/algorithms/mopd.html), [verl OPD](https://verl.readthedocs.io/en/latest/_sources/algo/opd.md.txt)
+8. [Privileged-information distillation arXiv:2602.04942](https://arxiv.org/html/2602.04942v3)
+
+---
+
+## 5. Cross-tokenizer distillation: các chiến thắng ở ≥7B đều là on-policy, đều từ 2026
+
+### 5.1 Bối cảnh: offline là baseline, on-policy theo chunk/byte là SOTA
+
+**Các phương pháp offline cổ điển** (ULD, MultiLevelOT, DSKD, CDM, DWA-KD, SEDI) gần như chỉ được đánh giá trên student ≤7B, chủ yếu 1–3B, và chênh nhau thường dưới 1 điểm. Chính các tác giả BLD kết luận CTD "remains an open problem" ([BLD](https://arxiv.org/abs/2604.07466)).
+
+**Các kết quả có ý nghĩa ở ≥7B đều đến từ 2026:**
+- **DPCA-OPD**, Qwen3-8B → Llama-3.1-8B: SFT 35,1, ALM 35,7, CDM 35,9, **OPD 40,7**. Lợi ích khi khác tokenizer (5,6) xấp xỉ lợi ích khi cùng tokenizer (5,5) ([Breaking the Tokenizer Barrier](https://arxiv.org/pdf/2606.09456)).
+- **Strict 1:1 + reverse KL top-16**, Qwen3-235B-A22B → Granite-4.1-8B: **62,46**, so với SimCT 56,25 và GOLD 54,01. Strict 1:1 phủ được 85,57–96,98% token student, trong khi Jaccard vocab tĩnh chỉ 39,49–64,87%. Thêm giám sát span cho các nhóm lệch còn *làm giảm* 0,27–1,20 điểm ([Rethinking CT-OPD](https://arxiv.org/html/2610.08448)).
+- **ESCD**, bằng chứng duy nhất có student MoE 30B-A3B: Qwen3.5-397B-A17B → Qwen3-30B-A3B-Thinking và Kimi-K2.7-Code → Qwen3.6-35B-A3B, hơn baseline tốt nhất khoảng 3 điểm. Caveat: chạy một lần, benchmark do LLM chấm, chưa có code ([ESCD](https://arxiv.org/html/2609.34738)).
+- **BPM** hơn baseline mạnh nhất 3,7–6,6 điểm, và chính xác ở hơn 99% vị trí ([BPM](https://arxiv.org/abs/2607.22334)).
+- **CSD** (NVIDIA), offline duy nhất thắng rõ ở 8B: hơn ALM 2,61/4,23 điểm. Top-128 logit teacher gần bằng full logit (33,59 so với 33,84) mà bước train nhanh gấp đôi ([CSD](https://arxiv.org/pdf/2610.28895)).
+
+**Tokenizer không phải rào cản duy nhất.** CompassOPD thấy lợi ích của OPD khác họ vẫn co lại kể cả khi đã căn tokenizer. Chỉ giữ phần dịch chuyển likelihood *trong cùng họ* giúp tăng tới +5,5 ([CompassOPD](https://arxiv.org/html/2609.10154)).
+
+**Về độ dài.** Chất lượng reward giảm theo độ dài response, và các run 10K–15K token sụp ở giai đoạn cuối ([arXiv:2604.13016](https://arxiv.org/pdf/2604.13016v1)). Trace agent bảo mật thường dài cỡ này.
+
+**Framework.**
+- NeMo RL đã có **X-Token cross-tokenizer distillation off-policy** (loss P-KL/GOLD/H-KL, ma trận chiếu dựng trước). Giới hạn: chỉ DTensor V2 ("Megatron policy worker is not wired"); logit teacher đi qua CUDA IPC nên teacher phải nằm cùng node; teacher chạy tuần tự. Trong demo, forward của teacher chiếm 4,94/6,65 s mỗi bước ([NeMo RL X-Token](https://docs.nvidia.com/nemo/rl/latest/guides/xtoken-off-policy-distillation.html)).
+- CSD đang được đưa vào NeMo RL qua PR #4680.
+- On-policy cross-tokenizer: chỉ có TRL GOLD (experimental) và các repo nghiên cứu ([SimCT](https://github.com/sunjie279/SimCT-), [DPCA-OPD](https://github.com/ivanniu/On-Policy-Distill)). BPM và ESCD chưa có code.
+
+### 5.2 Những điểm cần đính chính trong reading list (dòng 2406, bản 25/10/2026)
+
+| # | Reading list viết | Cập nhật | Nguồn |
+|---|---|---|---|
+| 1 | BLD là preprint (04/2026) | Đã có trên trang **ICML 2026** | [ICML 2026](https://icml.cc/virtual/2026/75275) |
+| 2 | SimCT là preprint (05/2026) | Đã là poster **NeurIPS 2026** | [NeurIPS 2026](https://neurips.cc/virtual/2026/poster/153233) |
+| 3 | "Rethinking Cross-Tokenizer On-Policy Distillation (10/2026)" | Đúng là arXiv:2610.08448 (Alibaba Cloud). **Dễ nhầm** với "Rethinking On-Policy Distillation of LLMs" (arXiv:2604.13016, cùng tokenizer, ICML 2026) | [2610.08448](https://arxiv.org/html/2610.08448), [ICML 2026](https://icml.cc/virtual/2026/70311) |
+| 4 | Thiếu | **X-Token** (NVIDIA, đã có trong NeMo RL), **CSD** (NVIDIA, PR #4680), **Breaking the Tokenizer Barrier / DPCA-OPD**, **ESCD**, **CompassOPD**, **ByteDistill** (poster NeurIPS 2026, chưa đọc nội dung) | [X-Token](https://arxiv.org/html/2605.21699), [CSD](https://arxiv.org/pdf/2610.28895), [DPCA](https://arxiv.org/pdf/2606.09456), [ESCD](https://arxiv.org/html/2609.34738), [CompassOPD](https://arxiv.org/html/2609.10154), [ByteDistill](https://neurips.cc/virtual/2026/poster/149633) |
+| 5 | Taxonomy 5 nhóm, on-policy chỉ là nhãn trong bảng preprint | Nên tách thành **nhóm 6: on-policy theo chunk/byte**. Đây là nhóm duy nhất có chiến thắng ở ≥7B | — |
+| 6 | GOLD (10/2025): "mở rộng ULD sang on-policy" | Từ 6/2026 GOLD căn theo span byte UTF-8 (sửa lỗi lệch BOS). Ở 1B, GOLD giữ 60% năng lực teacher so với 10% của ULD, nhưng nay là baseline hiện đại yếu nhất và sụp trên GSM8K của OLMo (4,09) | [HF Space](https://huggingfaceh4-on-policy-distillation.hf.space/), [X-Token](https://arxiv.org/html/2605.21699) |
+| 7 | SRA (ACL 2026), Likelihood Scoring (ICLR 2026), CTPD/MCW-KD (AAAI 2026), DWA-KD (EACL 2026 Findings), ALM (NeurIPS 2025) | Đã xác minh venue. SEDI (AAAI 2026) mới xác minh một phần | [SRA](https://aclanthology.org/2026.acl-long.1522/), [ICLR](https://iclr.cc/virtual/2026/poster/10008081), [CTPD](https://ojs.aaai.org/index.php/AAAI/article/view/41114), [DWA-KD](https://aclanthology.org/2026.findings-eacl.181), [ALM](https://proceedings.nips.cc/paper_files/paper/2025/hash/720f9f5dc751eb56952ae4fee2398f73-Abstract-Conference.html) |
+| 8 | ULD (TMLR 2025), DSKD (EMNLP 2024), MultiLevelOT (AAAI 2025), CDM (ACL Findings 2025), TokAlign, VocAgnoLM, FuseLLM | Chưa đối chiếu lại trong đợt này | Gắn [chưa kiểm chứng] cho ID/venue trước khi trích |
+| 9 | Bản PDF dừng giữa công thức L_ULD | — | Bổ sung bản đầy đủ |
+
+### 5.3 Câu hỏi nghiên cứu
+
+- **RQ-C1.** Khoảng cách tokenizer đo bằng *độ phủ strict 1:1 trên văn bản trong miền* (log, CVE, exploit code, tool JSON) có dự báo lợi ích CTD tốt hơn Jaccard vocab không?
+- **RQ-C2.** Ở cùng compute, OPD cross-tokenizer sau SFT có thắng SFT thuần và GRPO cùng ngân sách ở quy mô 30B MoE không?
+- **RQ-C3.** Token cấu trúc (role, tool-call, think, ký tự phân cách JSON) có nên bị loại khỏi giám sát của teacher không?
+- **RQ-C4.** Trace agent dài có khuếch đại nhiễu căn chỉnh không? Phân đoạn theo turn có chữa được không?
+- **RQ-C5.** Phần mất mát khi khác họ đến từ tokenizer hay từ "family offset"? Kiểm bằng một đối chứng khác họ nhưng cùng tokenizer.
+
+### 5.4 Danh mục dự án
+
+| ID | Thiết lập | Metric | H200-giờ [ước lượng] | Khởi đầu |
+|---|---|---|---|---|
+| **C0** Audit tokenizer (làm ngay) | Ma trận teacher {DeepSeek-V4-Flash, Qwen3.5/3.6, Nemotron họ lớn hơn} × student {Lightning, Gemma 4}: Jaccard theo chuỗi byte, % vocab student là tập con, **độ phủ strict 1:1 và tỷ lệ BPM chính xác trên 50M token corpus bảo mật** (lấy từ Luồng Log CPT + CVE + tool JSON), khác biệt cắt số/khoảng trắng, diff token đặc biệt/chat template | Một "khoảng cách tokenizer" dùng làm biến dự báo | ~50 (chủ yếu CPU) | `tokenizer.json`; phương pháp trong [Rethinking CT-OPD](https://arxiv.org/html/2610.08448) |
+| **C1a** CTD-Bench-Sec offline | Cùng 2B token: SFT trên output teacher; ULD; GOLD; X-Token H-KL/P-KL; CSD; BLD; (ALM nếu chạy được JAX). **Cache top-128 của teacher một lần** | Bảo mật: CyberMetric, CTI-Bench, CyberSOCEval, ExCyTIn. Chung: MMLU-Pro, IFEval, BFCL/τ. Tỷ lệ khôi phục khoảng cách với teacher; FLOP teacher trên mỗi điểm | 1.500–3.000 + 500–1.000 cache | [NeMo RL X-Token](https://docs.nvidia.com/nemo/rl/latest/guides/xtoken-off-policy-distillation.html), PR #4680 |
+| **C1b** CTD-Bench-Sec on-policy | Sau khi init bằng SFT: GOLD-OPD, strict top-16 RKL, BPM, BPM+ESCD, SimCT, + hiệu chỉnh CompassOPD; đối chứng cùng tokenizer (teacher họ Nemotron) và GRPO | Như trên, 3 seed cho 4 nhánh chính | 2.000–5.000 (+ seed/Gemma → tổng C1 8–14K) | Repo SimCT/DPCA; tự dựng vòng NeMo RL |
+| **C2** TACT-OPD (phương pháp mới) | Render hai template; chỉ căn trên span byte nội dung; token cấu trúc giám sát bằng CE phía student + reward định dạng; BPM + ESCD bên trong argument; OPD phân đoạn theo turn, che observation | Tỷ lệ tool-call hợp lệ, solve rate trên CTF/SOC/vá lỗ hổng | 4.000–8.000 | C1 |
+| **C3** Kỹ thuật | Port loss X-Token/CSD vào Megatron worker; dịch vụ cache top-k teacher (top-128 khoảng 0,8 KB/token, tức khoảng 0,8 TB mỗi 1B token) | Bước/giây, dung lượng | Gộp vào C1 | Đóng góp upstream |
+
+**Tổng: 12–22K H200-giờ [ước lượng]; gộp được 4–6K với OPD-E5.**
+
+### 5.5 Rủi ro và cách giảm
+
+- **Pháp lý.** License teacher có thể cấm distillation. DeepSeek-V4-Flash theo MIT (cần pháp chế xác nhận điều khoản cụ thể). Ngoài ra còn câu hỏi chính sách "chỉ mô hình Mỹ" có áp dụng cho teacher không.
+- **Template của teacher "đầu độc" template của student.** Chỉ căn trên span nội dung (C2).
+- **Router MoE mất ổn định khi KD.** Theo dõi tải expert.
+- **X-Token chỉ chạy DTensor.** Export qua Megatron Bridge sang HF/DTensor cho giai đoạn này, hoặc port (C3).
+- **Chênh lệch nhỏ (<1 điểm) dễ là nhiễu.** Cần ≥3 seed.
+- **Sụp ở trace dài.** Dùng OPD phân đoạn và clip KL.
+
+### 5.6 Deliverable và venue
+
+| Deliverable | Venue |
+|---|---|
+| Kết quả audit C0 và quyết định "DeepSeek có đáng làm teacher không" | Nội bộ, giữa tháng 12 |
+| CTD-Bench-Sec: benchmark cùng compute, nhiều seed, miền mới | **NeurIPS 2027 E&D** hoặc TMLR |
+| TACT-OPD | **EMNLP 2027** (ARR, ngày chưa công bố) hoặc NeurIPS 2027 main |
+| Port Megatron cho X-Token/CSD | Upstream NeMo RL |
+
+### 5.7 Reading list ưu tiên
+
+1. [Rethinking Cross-Tokenizer OPD arXiv:2610.08448](https://arxiv.org/html/2610.08448)
+2. [ESCD arXiv:2609.34738](https://arxiv.org/html/2609.34738) + [BPM arXiv:2607.22334](https://arxiv.org/abs/2607.22334)
+3. [Breaking the Tokenizer Barrier arXiv:2606.09456](https://arxiv.org/pdf/2606.09456)
+4. [CSD arXiv:2610.28895](https://arxiv.org/pdf/2610.28895) + [X-Token arXiv:2605.21699](https://arxiv.org/html/2605.21699) + [NeMo RL X-Token guide](https://docs.nvidia.com/nemo/rl/latest/guides/xtoken-off-policy-distillation.html)
+5. [CompassOPD arXiv:2609.10154](https://arxiv.org/html/2609.10154)
+6. [SimCT arXiv:2605.07711](https://arxiv.org/pdf/2605.07711), [GOLD blog](https://huggingfaceh4-on-policy-distillation.hf.space/), [BLD arXiv:2604.07466](https://arxiv.org/abs/2604.07466)
+7. [ALM (NeurIPS 2025)](https://arxiv.org/abs/2503.20083v3), [Cross-Tokenizer Likelihood Scoring (ICLR 2026)](https://arxiv.org/html/2512.14954v1)
+8. [DVLM arXiv:2609.33816](https://arxiv.org/html/2609.33816v1)
+
+---
+
+## 6. Năm hướng ăn khớp vào nhau ở bảy điểm
+
+| # | Synergy | Hướng | Cơ chế | Hành động cụ thể | Khi nào |
+|---|---|---|---|---|---|
+| S1 | **EVENTS của Log CPT thành DB trạng thái của KB3; read-tool chạy SQL thật** | 3 → 2 | Khung EVENT 9 khóa + segment là DB dựng sẵn. Nạp vào DuckDB/SQLite như ExCyTIn làm với 57 bảng log ([ExCyTIn](https://arxiv.org/abs/2507.14201)) thì truy vấn SIEM/EDR được **thực thi** thay vì mô phỏng, loại bỏ ảo giác ở read-tool | Đội Dữ liệu xuất EVENTS (đã pseudonymize) cho D4; KB3 đặt F11 làm mặc định | 1–13/12 |
+| S2 | **Gate C2/C3 thành rào chắn cho simulator** | 3 → 2 | Với tool vẫn phải giả lập bằng LLM, allow_list từ FACTS chặn observation chứa IP/host/số đếm không có trong state. Đây cũng là định nghĩa vận hành cho "ảo giác ≤2%" | Dùng chung code gate | 10/12 |
+| S3 | **FACTS/label_hint thành reward kiểm chứng được; LHR thành báo động trong RL** | 3 → 2 | Verdict khớp nhãn, tập IOC khớp chính xác (Jaccard). Theo dõi LHR theo bước RL như cảnh báo hallucination tăng trở lại | Cùng một tập held-out theo họ dataset cho eval và cho pool task RL | 10/12 |
+| S4 | **Ba checkpoint KB là ba teacher cùng gốc; MOPD là cách "gộp"** | 2 → 4 | KB1/KB2/KB3 cùng xuất phát từ SFT-ref, đúng mẫu MOPD/Nemotron-Cascade 2. MOPD thắng merge (0,937 so với 0,857) ([MOPD](https://arxiv.org/pdf/2606.30406)) | Thay "chạy gộp tùy chọn" bằng MOPD; E2/E6 | Tháng 1–2 |
+| S5 | **OPD khôi phục năng lực chung ngay trong kế hoạch RL** | 4 → 2 | Cổng "năng lực chung giảm >1 điểm → dừng" hiện chỉ có nhánh dừng. OPD với Lightning gốc làm teacher (cùng tokenizer và cùng `hidden_size`, nên về nguyên tắc dùng được payload hidden-state; riêng Lightning thì [chưa kiểm chứng], cần xác nhận ở smoke E0) là cách sửa rẻ đã có bằng chứng (IFEval 79→83) ([TML blog](https://thinkingmachines.ai/blog/on-policy-distillation/)) | Chuẩn bị E0 trong F0; dùng ngày dự phòng T0+12/T0+20 nếu R1 cho thấy tụt; nếu không thì làm E1 đầu tháng 1 | 12/2026–1/2027 |
+| S6 | **DeepSeek-V4-Flash: mốc so sánh, generator dữ liệu, teacher; cả ba đều vướng tokenizer và chính sách** | 2, 3, 4, 5 | DeepSeek vừa là mục tiêu ≥90%, vừa là generator của Log CPT, vừa là teacher tiềm năng. OPD cần chung tokenizer, nên cần audit C0. Teacher cùng gốc là lựa chọn mặc định; DeepSeek đi đường off-policy SFT → OPD cùng gốc (E5-d) hoặc CTD on-policy (C1b) | Một quyết định pháp chế/chính sách cho cả ba vai trò | Trước 15/12 |
+| S7 | **Retrofit looping trên chính student 30B; RL đa độ sâu trên môi trường KB** | 1 ↔ 2, 4 | P1 dùng chung base, Megatron Bridge và eval; P6 dùng môi trường KB2/KB3; "ghi ngược theo độ sâu" ([arXiv:2611.33468](https://arxiv.org/abs/2611.33468)) là một dạng self-distillation có thể chạy bằng hạ tầng OPD | Chọn base cho P1 giữa Lightning (lai Mamba) và Gemma 4 26B-A4B | Tháng 2 |
+
+Ngoài bảy điểm trên, có hai hạ tầng dùng chung giúp tiết kiệm nhiều nhất. Thứ nhất là **một dịch vụ eval duy nhất**: CyberGym tập con phân tầng, CyBench kiểm định ghép cặp, SOC-Agent, CyberSOCEval, ExCyTIn, suite năng lực chung và an toàn. Cả năm hướng đều dùng nó. Thứ hai là **một dịch vụ teacher log-prob** (prefill top-k qua vLLM/SGLang): OPD, CTD, và về sau P6, đều dùng.
+
+Đề xuất thêm **chu kỳ sản xuất 2 (tháng 3–4/2027)**, kế thừa các bài học trên:
+
+1. Lightning base → mid-training bằng log theo công thức O2.
+2. → SFT.
+3. → các nhánh KB đã sửa: read-tool chạy bằng code, kiểm định ghép cặp.
+4. → MOPD gộp ba nhánh + OPD khôi phục năng lực chung.
+
+---
+
+## 7. Lộ trình hợp nhất tháng 12/2026 – tháng 5/2027
+
+| Thời gian | Cụm GPU | RL (2) | Log CPT (3) | OPD (4) | CTD (5) | Looped (1) | Mốc / hạn |
+|---|---|---|---|---|---|---|---|
+| **30/11–9/12** | Bận job khác; kiểm cụm 09/12 | **G0 30/11**; luật chấm KB1 06/12; F0 ≤06/12 với config 80 H200; D1 khóa 07/12; ghim build + harness DeepSeek; định nghĩa cổng KB3 | L0 sửa dữ liệu, L1 eval (CPU); xuất EVENTS cho KB3 | Thiết kế E0, teacher service | **C0 audit tokenizer** | Thiết kế vòng loop trong Megatron; tooling Inkling trên 1 GPU nếu có | 5/12: xin 1 node cho Log CPT |
+| **10–14/12** | SFT-ref → KB1 (9 node) | SFT-ref; eval R1 (đo năng lực chung); KB1; S0–S3 lăn từ 13/12 | Tiếp L0/L1 | Đọc R1: có cần nhánh OPD không | Kết quả C0 → quyết định teacher | Code vòng loop | 15/12: quyết định DeepSeek (S6) |
+| **15–21/12** | KB2 (9 node) | KB2; khóa simulator 18/12; cổng S0–S3 21/12 | **L2 1,7B** (nếu có node) | — | — | — | **20/12: go/no-go ACL** |
+| **21–31/12** | KB3 (8+1 node); eval cuối | KB3; R0 ghi dữ liệu sim-real; bàn giao 31/12 | Viết paper (nếu go) | Dùng ngày dự phòng nếu R1 tụt | — | — | 23/12: hạn commit NAACL (không liên quan) |
+| **1–15/1** | Cụm rảnh, ưu tiên nghiên cứu | Phân tích R0 | **4/1: nộp ARR/ACL 2027** (nếu go); sau đó L3 8B | **E0 + E1** (S0 = Lightning, S1 = SFT-ref) | C1a: cache top-128 của teacher | **P3, P5a, P8** (inference) | ICML abstract **16/1** |
+| **16–31/1** | | R5 leakage; pilot R1 | L3, L4 C7 + human eval | E1 viết paper; E2 bắt đầu | C1a các nhánh offline | Viết paper ICML; P7 | ICML paper **22/1** (dự kiến) |
+| **Tháng 2** | | R1 chính; R6 | L5, L6; nộp chu kỳ ARR kế tiếp (ngày TBA) | E2; MOPD gộp KB1–3 | C1b on-policy (gộp E5) | Megatron loop + bridge; **P2** | — |
+| **Tháng 3** | Chu kỳ sản xuất 2 (khoảng 40K) | Chu kỳ 2 với KB đã sửa | L7 mid-training 30B cho chu kỳ 2 | E3 agentic trên KB2/KB3; OPD trong chu kỳ 2 | C2 TACT-OPD | **P1 pilot (20B token) → main (50B)** | — |
+| **Tháng 4** | | R7 đóng gói benchmark | Đóng gói E&D: Croissant + RAI, host HF tầng A–C | E3, (E4) | C2; seed bổ sung | P1 main; P4; **P6** | — |
+| **1–21/5** | | Viết NeurIPS | Nộp E&D (đầu tháng 5, dự kiến) | Viết NeurIPS | Nộp E&D (CTD-Bench-Sec) | Viết NeurIPS | NeurIPS abstract **14/5**, paper **21/5** (dự kiến) |
+
+Ngày hội nghị: ACL 2027 hạn ARR 4/1/2027 ([ACL 2027](https://2027.aclweb.org/)). ICML 2027 và NeurIPS 2027 là ngày dự kiến ([OpenCurious](https://opencurious.com/ai-conference-deadlines)). NeurIPS E&D 2027 ngoại suy từ lịch 2026 ([NeurIPS 2026 E&D](https://neurips.cc/Conferences/2026/CallForEvaluationsDatasets)). Lộ trình này dồn **năm submission vào NeurIPS**, quá tải cho một đội. Khuyến nghị giới hạn ở **ba**: RL sim-to-real (main), một paper distillation (OPD E2/E3 hoặc CTD-Bench-Sec E&D), và LoopUp-30B. Các phần còn lại chuyển sang EMNLP 2027 hoặc COLM.
+
+---
+
+## 8. Ngân sách GPU: 67–108K giờ nghiên cứu trên khoảng 270K giờ danh nghĩa
+
+Công suất danh nghĩa: 10 node × 8 H200 = 80 GPU = **1.920 GPU-giờ/ngày**. Cửa sổ 1/1–21/5/2027 dài khoảng 141 ngày, tức khoảng **270K GPU-giờ** nếu toàn cụm dành cho nghiên cứu. Thực tế cụm còn chạy serving và job sản xuất ("serving nhận phần node còn trống"), nên tỷ lệ thật dành cho nghiên cứu cần trưởng NC chốt.
+
+| Hạng mục | Thời điểm | H200-giờ [ước lượng] | Ghi chú |
+|---|---|---|---|
+| Run SFT→3 KB | 10–31/12 | **khoảng 42K** (22 ngày × 1.920) | Đã có trong kế hoạch; nghiên cứu gần như 0 GPU trong tháng 12 |
+| (1) Looped P3+P5a+P8+P7 | Tháng 1 | 1,3–3,1K | Inference |
+| (1) Looped P2+P1+P4+P5b+P6 | Tháng 2–5 | 14–24K | P1 là khoản lớn nhất (8–12K) |
+| (2) RL R1+R5+R6+R7 | Tháng 1–4 | 11–17K | 10 GPU-giờ/bước × 100–150 bước/run |
+| (3) Log CPT L2–L6 | 12/2026–2/2027 | 0,6–0,9K | ~1 node × 4–5 ngày |
+| (3) Log CPT L7 (30B) | Tháng 3 | 0,3–1K | Có thể tính vào chu kỳ 2 |
+| (4) OPD E0–E3 | Tháng 1–4 | 17–27K | Ưu tiên |
+| (4) OPD E4+E6 | Tháng 3–4 | 6–10K | Có thể cắt |
+| (5) CTD C0–C2 | 12/2026–4/2027 | 12–22K | |
+| Trừ trùng lặp OPD-E5 ↔ CTD-C1b | | −4 đến −6K | |
+| **Tổng nghiên cứu** | **T1–T5** | **khoảng 67–108K** | **25–40% của 270K** |
+| Chu kỳ sản xuất 2 (tùy chọn) | Tháng 3–4 | khoảng 40K | Như run tháng 12 |
+| **Tổng có chu kỳ 2** | | **khoảng 107–148K** | **40–55% của 270K** |
+
+**Cách đọc bảng.**
+- (a) Tháng 12 là nút thắt duy nhất. Chỉ Log CPT (khoảng 1K) và audit tokenizer (khoảng 50) cần GPU trước 4/1, nên xin 1 node × 5 ngày là đủ.
+- (b) Nửa đầu tháng 1 dư công suất: khoảng 29K GPU-giờ trong 15 ngày. Phần này nên dồn cho E0+E1, P3/P5a/P8 và L3 để kịp ICML.
+- (c) Nếu quota nghiên cứu dưới 40%, cắt theo thứ tự: OPD E4/E6, Looped P5b, CTD C2, R6.
+
+---
+
+## 9. Phân bổ đội và thứ tự ưu tiên
+
+Chưa biết quy mô đội, nên dưới đây là cấu trúc đề xuất theo "pod". Mỗi pod có một người chủ trì. Số người là mức tối thiểu gợi ý.
+
+| Pod | Phạm vi | Tối thiểu | Tháng 12 | Tháng 1–5 |
+|---|---|---|---|---|
+| **A: RL & môi trường** | Run sản xuất, KB2/KB3, R0–R7, chu kỳ 2 | 4–5 (đang có trong RACI) | 100% cho run; một người phụ trách đo đạc R0 | Paper sim-to-real + benchmark ghép cặp |
+| **B: Dữ liệu & Log CPT** | L0–L7, EVENTS cho KB3, PII/license | 2–3 | L0/L1 + xuất EVENTS cho D4 (S1) | ARR/E&D; L7 cho chu kỳ 2 |
+| **C: Distillation (OPD + CTD gộp)** | E0–E6, C0–C3, dịch vụ teacher | 3–4 | C0 audit; chuẩn bị E0; trực nhánh OPD dự phòng | E1 (ICML) → E2/E3, C1 |
+| **D: Kiến trúc looped** | P1–P8, vòng loop trong Megatron | 2–3 (gồm 1 kỹ sư hạ tầng) | Code vòng loop; tooling Inkling | P3/P5a/P8 (ICML) → P1/P6 (NeurIPS) |
+| **Chung: Eval & hạ tầng** | Dịch vụ eval, lịch GPU, teacher service | 1–2 | Kiểm định ghép cặp CyBench, tập con CyberGym | Phục vụ mọi pod |
+
+**Nên gộp OPD và CTD dưới một người chủ trì.** Hai hướng dùng chung teacher service, chung câu hỏi về DeepSeek, và E5 trùng với C1b.
+
+**Thứ tự ưu tiên.**
+- **Tầng 1** (bắt buộc): run tháng 12; Log CPT L0–L3; OPD E0–E1.
+- **Tầng 2**: CTD C0–C1; RL R1/R5; Looped P3/P5a/P8; OPD E2.
+- **Tầng 3**: Looped P1/P6; OPD E3; CTD C2; R6/R7; OPD E4/E6.
+
+**Việc làm trước khi cụm rảnh.** Mọi việc trong tháng 12 nên là việc không cần GPU nhưng mở khóa cho tháng 1:
+- định nghĩa metric và đo đạc cho run;
+- sửa dữ liệu và dựng eval cho Log CPT;
+- audit tokenizer;
+- viết code vòng loop;
+- viết sẵn phần related work của bốn paper.
+
+---
+
+## 10. Quyết định và hành động cho trưởng nhóm, xếp theo độ khẩn
+
+| # | Quyết định / hành động | Người quyết | Hạn | Vì sao gấp |
+|---|---|---|---|---|
+| 1 | **Chốt G0.** Đề xuất: Lightning làm model chính. Ghi rõ rằng Gemma 4 dự phòng bị MOPD hidden-state từ chối và chưa có trang verified trên Megatron Bridge | Trưởng NC | **30/11 (hôm nay)** | Mọi thứ phía sau phụ thuộc |
+| 2 | **Ghim build DeepSeek-V4-Flash (0731 hay V4.1) + harness** và tự đo trong nhà ≥3 lần | Trưởng NC + Eval | 06/12 | Mục tiêu "90%" dao động từ 69 đến 79 điểm CyberGym tùy build |
+| 3 | **F0 với config cho 80 H200**: node judge/simulator, validation hook, tắt MTP, đo tokens/s | Post-train & RL | 06/12 | Recipe tham chiếu dùng 344 GPU GB200 |
+| 4 | **Thêm ngưỡng mean thấp vào cổng pivot KB1** | Nhóm Mô hình + Trưởng CM ATTT | 06/12 | Trùng hạn chốt luật chấm KB1 |
+| 5 | **Kiểm định ghép cặp cho CyBench/CyberGym**, tập con CyberGym phân tầng | Eval | 10/12 | Ngưỡng "≥1 điểm" nhỏ hơn độ phân giải 1 task (2,5 điểm) |
+| 6 | **KB3: read-tool chạy bằng code làm mặc định; định nghĩa vận hành S0–S3; honeypot sim, audit leakage, tiêm lỗi; S0–S3 lăn từ 13/12, khóa simulator 18/12** | Nhóm Mô hình + Cyber range + Dữ liệu | 10–13/12 | Chỉ có 1 ngày giữa D4 và cổng |
+| 7 | **Xin 1 node × 5 ngày trong tháng 12 cho Log CPT** (cửa sổ dự phòng hoặc thuê ngoài) | Trưởng NC + PM | 05/12 | Điều kiện để ACL 2027 khả thi |
+| 8 | **Pháp chế: DeepSeek làm generator/teacher so với chính sách "chỉ mô hình Mỹ"; điều khoản distillation; license Lightning và các dataset log** | Trưởng NC + Pháp chế | 15/12 | Chặn S6, C1, L5 và việc phát hành corpus |
+| 9 | **Chuẩn bị nhánh OPD khôi phục năng lực chung** (E0 smoke trong F0, dùng ngày dự phòng nếu R1 tụt) | Pod C | 11/12 (đọc R1) | SFT 2 epoch có nguy cơ làm tụt OOD |
+| 10 | **Go/no-go ACL 2027 cho Log CPT** | Trưởng NC | 20/12 | Hạn ARR 4/1 |
+| 11 | **Quota GPU nghiên cứu cho T1–T5** (đề xuất ≥40%, cao hơn nếu có chu kỳ 2) | Trưởng NC + PM | 31/12 | Tổng nhu cầu 67–148K |
+| 12 | **Giới hạn NeurIPS 2027 ở 3 submission; chọn base cho LoopUp-30B** (Lightning lai Mamba hay Gemma 4 26B-A4B) | Trưởng NC | 31/1 | Tránh dàn mỏng; P1 cần 2–4 tuần-kỹ sư trước khi chạy |
+
+---
+
+## Kết luận
+
+Điểm đáng giá nhất của bộ năm hướng này là chúng biến đợt RL tháng 12 từ một lần huấn luyện sản xuất thành nền cho cả một chương trình nghiên cứu. Một SFT-ref chung và ba nhánh RL chỉ khác kiểu reward là thiết kế thí nghiệm có kiểm soát hiếm thấy ở quy mô 30B. Thiết kế này đồng thời cho ra teacher cùng gốc cho MOPD, dữ liệu sim-real cho paper simulator, và một student chung cho retrofit looping. Điều kiện là phải đo đúng ngay từ đầu: định nghĩa vận hành cho cổng KB3, kiểm định ghép cặp, ghi log ψ_sim/ψ_real. Bỏ lỡ các phép đo này thì bỏ lỡ luôn phần lớn giá trị nghiên cứu của 42K GPU-giờ.
+
+Điều thay đổi nhiều nhất so với các tài liệu hiện có là hai nhận định. Thứ nhất, **"teacher mạnh nhất" không còn là lựa chọn mặc định**. Bằng chứng 2026, gồm MOPD, CompassOPD và các yêu cầu chung tokenizer của framework, nghiêng hẳn về teacher cùng gốc. DeepSeek-V4-Flash vì vậy nên được coi là mốc so sánh và nguồn dữ liệu off-policy, trừ khi audit tokenizer và pháp chế cho phép nhiều hơn. Thứ hai, **ở cả simulator lẫn looping, hướng rẻ và đáng tin nhất đều là "dùng lại cái đã có"**. Read-tool chạy SQL trên chính EVENTS của Luồng Log CPT. Looping được retrofit trên chính model đang train thay vì pretrain từ đầu. Đây cũng là lý do ba khoảng trống mà AILab có thể chiếm trước có chung một cấu trúc: RL trên simulator SOC dựng từ log có kiểm chứng thật, retrofit looping cho MoE ≥20B, và distillation cross-tokenizer trên agent bảo mật. Mỗi khoảng trống nằm đúng chỗ giao giữa hai hướng.

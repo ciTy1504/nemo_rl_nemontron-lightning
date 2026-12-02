@@ -1,0 +1,246 @@
+# =============================================================================
+# AILab MOPD — base config cho student NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16
+# =============================================================================
+# File này được scripts/00_setup.sh copy vào
+#   $NEMO_RL_DIR/examples/configs/recipes/llm/ailab_mopd/
+# nên đường dẫn `defaults` bên dưới tính từ thư mục đó.
+#
+# Nguồn ghép (NeMo-RL commit dfe2dcd7, v0.8.0):
+#   - examples/configs/recipes/llm/mopd-qwen3-1.7b-3n8g-megatron-pack.yaml
+#     (recipe MOPD tham chiếu: loss REINFORCE + ICE-POP, async GRPO, NeMo Gym)
+#   - examples/configs/recipes/llm/dapo-nanov3.5-30BA3B-4n8g-megatron-vllm-*.yaml
+#     (Lightning 30B-A3B trên H100: Megatron EP=8, vLLM TP=4)
+#   - examples/nemo_gym/nemotron-3.5-lightning/rlvr.yaml
+#     (parser của vLLM cho Lightning, mamba_ssm_cache_dtype)
+#
+# Phần cứng giả định: node 8x H100 80GB. Đổi cluster.gpus_per_node và các
+# kích thước song song nếu chạy GB200 (4 GPU/node).
+#
+# Mọi đường dẫn đọc từ biến môi trường do env.sh đặt (không gọi HF Hub).
+# =============================================================================
+
+defaults: ../../../grpo_math_1B.yaml
+
+# -----------------------------------------------------------------------------
+# GRPO runtime: MOPD chạy trên async GRPO, chỉ thay advantage
+# -----------------------------------------------------------------------------
+grpo:
+  num_prompts_per_step: 8
+  num_generations_per_prompt: 4
+  max_num_steps: 5
+  max_rollout_turns: 1
+  val_period: 1000
+  val_at_start: false
+  val_at_end: false
+  overlong_filtering: false
+  max_val_samples: null
+  val_batch_size: 32
+  async_grpo:
+    enabled: true
+    max_trajectory_age_steps: 1
+  adv_estimator:
+    name: opd                      # Â_t = sg[log π_teacher − log π_student]
+  # OPD trừ prev_logprobs thật của student, không được bỏ qua bước này.
+  seq_logprob_error_threshold: 2.0
+  # A01 (MOPD paper) clip advantage về [−5, 5].
+  advantage_clip_low: -5.0
+  advantage_clip_high: 5.0
+
+# -----------------------------------------------------------------------------
+# Loss: dạng REINFORCE, sửa lệch train/inference bằng ICE-POP, không KL reference
+# (giống hệt recipe MOPD tham chiếu của NeMo-RL)
+# -----------------------------------------------------------------------------
+loss_fn:
+  reference_policy_kl_penalty: 0.0
+  kl_input_clamp_value: null
+  kl_output_clamp_value: null
+  ratio_clip_max: 0.28
+  use_on_policy_kl_approximation: true
+  disable_ppo_ratio: true
+  use_importance_sampling_correction: true
+  truncated_importance_sampling_ratio: 5.0
+  truncated_importance_sampling_ratio_min: 0.2
+  truncated_importance_sampling_type: icepop
+
+checkpointing:
+  enabled: false
+  checkpoint_dir: results/ailab_mopd
+  metric_name: null
+  keep_top_k: 1
+  save_period: 1000
+  save_optimizer: false
+
+# -----------------------------------------------------------------------------
+# Student (Megatron) + generation (vLLM, không colocate)
+# -----------------------------------------------------------------------------
+policy:
+  model_name: ${oc.env:LIGHTNING_HF_DIR}
+  tokenizer:
+    name: ${policy.model_name}
+  train_global_batch_size: 32      # = num_prompts_per_step × num_generations_per_prompt
+  train_micro_batch_size: 1
+  logprob_batch_size: 1
+  max_total_sequence_length: 8192
+  logprob_chunk_size: 2048
+  make_sequence_length_divisible_by: 64
+  automodel_cfg:
+    enabled: false
+  optimizer: null
+  scheduler: null
+  megatron_cfg:
+    enabled: true
+    empty_unused_memory_level: 2
+    activation_checkpointing: true
+    bias_activation_fusion: false
+    defer_fp32_logits: true
+    tensor_model_parallel_size: 1
+    expert_model_parallel_size: 8
+    expert_tensor_parallel_size: 1
+    pipeline_model_parallel_size: 1
+    context_parallel_size: 1
+    sequence_parallel: false
+    moe_router_dtype: fp32
+    optimizer:
+      lr: 1.0e-06
+      min_lr: 1.0e-06
+      weight_decay: 0.0
+    scheduler:
+      lr_decay_iters: null
+      lr_warmup_iters: 10
+      lr_warmup_init: 1.0e-07
+    distributed_data_parallel_config:
+      average_in_collective: false
+  sequence_packing:
+    enabled: true
+  dynamic_batching:
+    enabled: false
+  generation:
+    max_new_tokens: 4096
+    vllm_cfg:
+      async_engine: true
+      tensor_parallel_size: 4
+      gpu_memory_utilization: 0.7
+      enforce_eager: true          # khởi động nhanh cho smoke; bản chạy thật nên tắt
+      expose_http_server: true     # NeMo Gym gọi vLLM qua HTTP
+      http_server_serving_chat_kwargs:
+        enable_auto_tools: true
+        tool_parser: qwen3_coder
+        reasoning_parser: nano_v3
+      reasoning_parser_plugin: nemo_rl/models/generation/vllm/reasoning_parsers/nano_v3_reasoning_parser.py
+    vllm_kwargs:
+      mamba_ssm_cache_dtype: "float32"
+    colocated:
+      enabled: false
+      resources:
+        gpus_per_node: 8
+        num_nodes: 1
+
+# -----------------------------------------------------------------------------
+# Data: jsonl NeMo Gym, mỗi dòng có agent_ref.name = tên domain (định tuyến teacher)
+# -----------------------------------------------------------------------------
+data:
+  _override_: true
+  max_input_seq_length: null
+  shuffle: true
+  num_workers: 1
+  use_multiple_dataloader: false
+  default:
+    dataset_name: NemoGymDataset
+    env_name: nemo_gym
+    processor: nemo_gym_data_processor
+    prompt_file: null
+    system_prompt_file: null
+  train:
+    dataset_name: NemoGymDataset
+    env_name: nemo_gym
+    processor: nemo_gym_data_processor
+    data_path: ${oc.env:MOPD_TRAIN_JSONL}
+    prompt_file: null
+    system_prompt_file: null
+    split_validation_size: 0
+  validation:
+    dataset_name: NemoGymDataset
+    env_name: nemo_gym
+    processor: nemo_gym_data_processor
+    data_path: ${oc.env:MOPD_VAL_JSONL}
+    prompt_file: null
+    system_prompt_file: null
+    split_validation_size: 0
+
+# -----------------------------------------------------------------------------
+# NeMo Gym: hai môi trường có sẵn, không cần GPU riêng hay sandbox.
+# Mỗi môi trường = một agent = một domain. Bản chạy thật thay bằng môi trường cyber.
+# -----------------------------------------------------------------------------
+env:
+  should_use_nemo_gym: true
+  nemo_gym:
+    skip_venv_if_present: true
+    config_paths:
+    - responses_api_models/vllm_model/configs/vllm_model_for_training.yaml
+    - resources_servers/math_with_judge/configs/math_with_judge.yaml
+    - resources_servers/mcqa/configs/mcqa.yaml
+    # Legacy agent orchestration, như recipe MOPD tham chiếu.
+    math_with_judge_environment_server:
+      environment_servers:
+        _delete_key: single_agent_turn_legacy
+        legacy_agent:
+          entrypoint: app.py
+          agent_server:
+            type: responses_api_agents
+            name: math_with_judge_simple_agent
+    mcqa_environment_server:
+      environment_servers:
+        _delete_key: single_agent_turn_legacy
+        legacy_agent:
+          entrypoint: app.py
+          agent_server:
+            type: responses_api_agents
+            name: mcqa_simple_agent
+    math_with_judge:
+      resources_servers:
+        math_with_judge:
+          judge_model_server:
+            name: policy_model
+          should_use_judge: false    # chỉ math-verify, không cần LLM judge
+    policy_model:
+      responses_api_models:
+        vllm_model:
+          chat_template_kwargs:
+            enable_thinking: false   # smoke: câu trả lời ngắn, ít bị cắt
+
+logger:
+  log_dir: logs/ailab_mopd
+  wandb_enabled: false
+  tensorboard_enabled: true          # check_smoke.py đọc metric từ TensorBoard
+  monitor_gpus: true
+  wandb:
+    project: ailab-mopd
+    name: ailab-mopd
+
+cluster:
+  gpus_per_node: 8
+  num_nodes: 4
+
+# -----------------------------------------------------------------------------
+# MOPD: bảng định tuyến domain → teacher. Ghi đè ở từng config con.
+# -----------------------------------------------------------------------------
+on_policy_distillation:
+  enabled: true
+  teacher_model_by_agent_name:
+    math_with_judge_simple_agent: ${oc.env:LIGHTNING_HF_DIR}
+    mcqa_simple_agent: ${oc.env:LIGHTNING_HF_DIR}
+  default_teacher_alias: math_with_judge_simple_agent
+  strict_agent_name_match: true      # agent không có trong bảng → báo lỗi, không lặng lẽ fallback
+  deduplicate_shared_teacher_checkpoints: true
+  non_colocated_teachers:
+    enabled: true
+    default_teacher_cfg:
+      tensor_model_parallel_size: 1
+      expert_model_parallel_size: 8
+      pipeline_model_parallel_size: 1
+      context_parallel_size: 1
+      num_nodes: 1
+      gpus_per_node: 8
+      precision: bf16
+      micro_batch_size: 1
+    teacher_overrides: {}
